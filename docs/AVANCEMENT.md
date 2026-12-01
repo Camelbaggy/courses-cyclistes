@@ -265,3 +265,9 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   après `ECHECS_MAX` jours). Archives 2009-2025 complètes ; dernier Wikidata 22/11 (prochain vers le 30/11 par la veille). Coupes d'Europe :
   soirée du 25/11 complète et notifiée ; 41 soirées ; rattrapage IA : 21 résumés Gemini faits, 9 restants. Championnats (donnees-football) :
   battement continu ; 2 échecs de collecte de plage (`KeyError` sur un jour de plus de 60 jours, corrigé coupes-europe #44, relancées avec succès).
+- **Bilan du 1er/12 (27/11-1er/12 regroupés, 6 h 15 UTC)** : aucun échec côté vélo en 72 h ; battements continus dans les deux dépôts. Toutes les
+  sources terminées (the-sports, MDC, CQ Ranking, Museo, CyclingRanking, Clics : `termine: true`, 0 restant) ; archives 2009-2025 complètes ;
+  dernier Wikidata le 29/11 (court : cache à jour). Coupes d'Europe : soirées du 25/11 (9/9) et du 26/11 (36/36) complètes et notifiées ;
+  notification commune du jour envoyée chaque jour du 24 au 30/11 ; alertes en direct du 26/11 : Marseille, Monaco, Lyon, Rennes suivis
+  (22 push, statut UEFA réel en direct = `LIVE`) ; 36 échecs de `notification_jour.yml` le 26/11 (avertissement lu comme une date, corrigé
+  le soir même : avertissements sur stderr), aucun depuis. Championnats : collectes 35/35 et secondaires 41/41 réussies, jours complets.
