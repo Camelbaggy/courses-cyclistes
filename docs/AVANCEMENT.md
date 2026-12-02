@@ -271,3 +271,6 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   notification commune du jour envoyée chaque jour du 24 au 30/11 ; alertes en direct du 26/11 : Marseille, Monaco, Lyon, Rennes suivis
   (22 push, statut UEFA réel en direct = `LIVE`) ; 36 échecs de `notification_jour.yml` le 26/11 (avertissement lu comme une date, corrigé
   le soir même : avertissements sur stderr), aucun depuis. Championnats : collectes 35/35 et secondaires 41/41 réussies, jours complets.
+- **Bilan du 2/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Vélo : passages de contrôle des sources
+  (toutes terminées), `update.yml` 16/16. Coupes d'Europe : pas de match le 1er/12 (`aucun_match`, programme UEFA : LDC les 8-9/12, LE et LC
+  le 10/12) ; notification commune du 1er/12 envoyée (Premier League). Championnats : 30/11 et 1er/12 complets.
