@@ -276,3 +276,5 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   le 10/12) ; notification commune du 1er/12 envoyée (Premier League). Championnats : 30/11 et 1er/12 complets.
 - **Bilan du 3/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 16/16 ; sources vélo
   terminées. Coupes d'Europe : 2/12 `aucun_match` (normal) ; notification commune du 2/12 envoyée (Premier League, Liga : 8/8 et 2/2).
+- **Bilan du 4/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 16/16. Coupes d'Europe :
+  3/12 `aucun_match` (normal) ; notification commune du 3/12 envoyée (Premier League 1/1).
