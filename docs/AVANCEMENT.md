@@ -278,3 +278,5 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   terminées. Coupes d'Europe : 2/12 `aucun_match` (normal) ; notification commune du 2/12 envoyée (Premier League, Liga : 8/8 et 2/2).
 - **Bilan du 4/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 16/16. Coupes d'Europe :
   3/12 `aucun_match` (normal) ; notification commune du 3/12 envoyée (Premier League 1/1).
+- **Bilan du 5/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 17/17. Notification commune
+  du 4/12 envoyée (Ligue 1, Ligue 2, Liga, Serie A, Bundesliga) ; championnats et secondaires du 4/12 complets.
