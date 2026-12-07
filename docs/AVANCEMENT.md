@@ -282,3 +282,5 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   du 4/12 envoyée (Ligue 1, Ligue 2, Liga, Serie A, Bundesliga) ; championnats et secondaires du 4/12 complets.
 - **Bilan du 6/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 17/17. Notification commune
   du 5/12 envoyée (six championnats majeurs, 27/27 matchs) ; secondaires du 5/12 complets (14/14).
+- **Bilan du 7/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 17/17 ; passage
+  hebdomadaire de `wikidata.yml` réussi. Notification commune du 6/12 envoyée (cinq championnats, 16/16) ; secondaires du 6/12 complets (24/24).
