@@ -286,3 +286,6 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   hebdomadaire de `wikidata.yml` réussi. Notification commune du 6/12 envoyée (cinq championnats, 16/16) ; secondaires du 6/12 complets (24/24).
 - **Bilan du 8/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 16/16 ; `clubs.yml` (lundi) et
   `historique_internationales.yml` (lundi) réussis. Notification commune du 7/12 envoyée (Ligue 2, Liga, Serie A) ; secondaires du 7/12 complets.
+- **Bilan du 9/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Coupes d'Europe : soirée LDC du 8/12
+  complète (9/9) et notifiée ; alertes en direct : un passage (4 push), fin du suivi normale. Premier passage réel de
+  `collecte_internationales.yml` (8/12 23 h) : `etat_internationales.json` créé, Coupe intercontinentale du 9/12 en attente (1 match).
