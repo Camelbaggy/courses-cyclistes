@@ -289,3 +289,6 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
 - **Bilan du 9/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Coupes d'Europe : soirée LDC du 8/12
   complète (9/9) et notifiée ; alertes en direct : un passage (4 push), fin du suivi normale. Premier passage réel de
   `collecte_internationales.yml` (8/12 23 h) : `etat_internationales.json` créé, Coupe intercontinentale du 9/12 en attente (1 match).
+- **Bilan du 10/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Soirée LDC du 9/12 complète (9/9)
+  et notifiée ; alertes en direct : un passage réussi. Coupe intercontinentale du 9/12 collectée (1/1, `complet`) et nommée dans la
+  notification commune du jour (« LDC, Liga, Coupe intercontinentale ») : première notification incluant une compétition internationale.
