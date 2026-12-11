@@ -292,3 +292,5 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
 - **Bilan du 10/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Soirée LDC du 9/12 complète (9/9)
   et notifiée ; alertes en direct : un passage réussi. Coupe intercontinentale du 9/12 collectée (1/1, `complet`) et nommée dans la
   notification commune du jour (« LDC, Liga, Coupe intercontinentale ») : première notification incluant une compétition internationale.
+- **Bilan du 11/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Soirée LE / LC du 10/12 complète
+  (36/36) et notifiée ; alertes en direct : un passage réussi. `update.yml` 15/15.
