@@ -98,7 +98,7 @@ En cours / suite :
    - **Étape 2 commune aux 4 sources** (à concevoir) : rattachement des courses (clés d'édition, alias), des coureurs (nom + date de naissance ;
      CQ Ranking et Museo donnent les dates, the-sports aussi par fiche, Mémoire du Cyclisme non), priorité entre sources en cas de désaccord
      (garder toutes les valeurs, jamais trancher), puis étape 3 : affichage avec crédit de chaque source.
-   - **FirstCycling et ProCyclingStats** : accord explicite obtenu par le propriétaire pour utiliser leurs données dans ce projet personnel (crédit « ProCyclingStats » et « FirstCycling » lors de l'affichage ; ne pas republier les caches HTML bruts dans le dépôt public). Techniquement, leurs pages restent derrière un défi Cloudflare (`tools/essais/essai_firstcycling*.py` documentent les essais : même un vrai navigateur sans déguisement échoue depuis GitHub Actions) : accès uniquement si les administrateurs ouvrent une voie dédiée (règle d'exception par en-tête secret, clé d'API ou export), sans contournement anti-robot.
+   - **FirstCycling et ProCyclingStats** : accord explicite obtenu par le propriétaire pour utiliser leurs données dans ce projet personnel (crédit « ProCyclingStats » et « FirstCycling » lors de l'affichage ; ne pas republier les caches HTML bruts dans le dépôt public). Techniquement, leurs pages restent derrière un défi Cloudflare (`tools/essais/essai_firstcycling*.py` documentent les essais : même un vrai navigateur sans déguisement échoue depuis GitHub Actions) : accès uniquement si les administrateurs ouvrent une voie dédiée (règle d'exception par en-tête secret, clé d'API ou export).
    - Écartés / sans suite : siteducyclisme.com (robots `Disallow: /` délibéré), cyclebase.nl (`Disallow: /`), bases PCM (données de jeu),
      (CyclingRanking : écarté d'abord, puis accord du 19/11/2026, voir `docs/recherche/cyclingranking_collecte.md`). Analyse du rapport Gemini du 18/11 : FirstCycling / CycleBase / Site du Cyclisme
      annoncés « sans protection » à tort ; seule vraie nouveauté : le nouveau site de Mémoire du Cyclisme.
@@ -152,7 +152,7 @@ restantes, CQ Ranking 3 737 pages + 5 450 fiches, Museo 82 éditions + 4 911 fic
 - Museo del Ciclismo : rester sur les épreuves suivies (`--suivies`) ou élargir (ex. courses italiennes et françaises d'avant 2009, `--cles`) ;
 - bilan quotidien : recréer une tâche programmée pour suivre 2009 et les quatre collectes (l'ancienne « Bilan archives » est arrêtée).
 
-**Accords en attente d'accès technique** : FirstCycling et ProCyclingStats (accord explicite du propriétaire pour usage personnel avec crédit à l'affichage et sans republier les caches HTML bruts dans le dépôt public) restent derrière Cloudflare tant que leurs administrateurs n'ouvrent pas un accès dédié (règle d'exception par en-tête secret, clé d'API ou export) ; aucun contournement de notre côté (`tools/essais/essai_firstcycling*.py` documentent les essais : requêtes simples et vrai navigateur sans déguisement, tous deux bloqués).
+**Accords en attente d'accès technique** : FirstCycling et ProCyclingStats (accord explicite du propriétaire pour usage personnel avec crédit à l'affichage et sans republier les caches HTML bruts dans le dépôt public) restent derrière Cloudflare tant que leurs administrateurs n'ouvrent pas un accès dédié (règle d'exception par en-tête secret, clé d'API ou export) (`tools/essais/essai_firstcycling*.py` documentent les essais : requêtes simples et vrai navigateur sans déguisement, tous deux bloqués).
 
 ## Où on en est
 

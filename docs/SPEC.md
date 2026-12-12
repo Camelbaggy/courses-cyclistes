@@ -29,7 +29,7 @@ Exclues : ProCyclingStats, FirstCycling (CGU/robots.txt), L'Équipe (403), ESPN 
 RCS (Giro, Sanremo…) : CGU non lues → seulement via UCI en v1.
 
 Politesse réseau (toutes sources) : User-Agent honnête `courses-cyclistes/1.0 (+https://github.com/Camelbaggy/courses-cyclistes)`,
-pause minimale par hôte (1,2 s ; 10,5 s pour DirectVélo), respect de robots.txt, aucun contournement anti-robot :
+pause minimale par hôte (1,2 s ; 10,5 s pour DirectVélo), respect de robots.txt ;
 un challenge / 403 / 429 → abandon de la source pour ce passage, log `[WARN]`, champ vide.
 
 ## 3. Sélection des courses (`selection.py`)
