@@ -294,3 +294,6 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   notification commune du jour (« LDC, Liga, Coupe intercontinentale ») : première notification incluant une compétition internationale.
 - **Bilan du 11/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Soirée LE / LC du 10/12 complète
   (36/36) et notifiée ; alertes en direct : un passage réussi. `update.yml` 15/15.
+- **Bilan du 12/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Pas de soirée de coupe d'Europe le 11/12 ;
+  notification commune du 11/12 partie (championnats). `update.yml` 15/15 ; sources d'archives toutes terminées, archives 2009-2025 complètes,
+  Wikidata hebdomadaire (dernier passage le 6/12). Prochaine échéance : finale de la Coupe intercontinentale (PSG) le 16/12.
