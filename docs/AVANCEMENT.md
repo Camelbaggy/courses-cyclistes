@@ -297,3 +297,7 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
 - **Bilan du 12/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. Pas de soirée de coupe d'Europe le 11/12 ;
   notification commune du 11/12 partie (championnats). `update.yml` 15/15 ; sources d'archives toutes terminées, archives 2009-2025 complètes,
   Wikidata hebdomadaire (dernier passage le 6/12). Prochaine échéance : finale de la Coupe intercontinentale (PSG) le 16/12.
+- **Bilan du 22/12 (6 h 15 UTC)** (les bilans du 13 au 21/12 n'ont pas été consignés ici) : aucun échec en 24 h dans les quatre dépôts ;
+  battements continus. `update.yml` 16/16 ; les six sources d'archives terminées, archives 2009-2025 complètes, dernier passage Wikidata le
+  20/12. Coupes d'Europe : trêve, dernière soirée le 17/12 (18/18, notifiée) ; notifications communes du 18 au 21/12 envoyées. Championnats,
+  secondaires et Coupe de France complets du 18 au 21/12. Depuis le 18/12 : 2 échecs passagers (réseau GitHub, 18/12), repris ensuite.
