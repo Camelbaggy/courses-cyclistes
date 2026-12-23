@@ -1,0 +1,34 @@
+name: Tests (sans réseau)
+
+# Contrôle statique + tous les essais locaux (`python tools/lancer_tests.py` : modules à `--test`, essais explicites,
+# veille et publication avec un faux gh / un dépôt distant local, `bash -n` des workflows). Aucun secret, aucune
+# écriture : permissions en lecture. Seul le contrôle des workflows installe PyYAML.
+on:
+  push:
+    branches: ['ccr-*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: PyYAML (contrôle des workflows)
+        run: pip install --quiet pyyaml
+      - name: Contrôle statique et essais locaux (en parallèle)
+        env:
+          AI_BUDGET_SECONDS: "0"
+          PYTHONUNBUFFERED: "1"
+        run: python tools/lancer_tests.py --jobs 4 --timeout 300
