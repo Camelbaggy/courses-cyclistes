@@ -3856,7 +3856,7 @@ function empiler(r, k, p) {
   if (!state.vue) state.fond.y = window.scrollY;
   mettreDeCote(dessous);
   const v = { r, k, p };
-  v.F = window.Commun.feuille({ cle: `${r.nom}-${k}`, sport: "velo", etiquette: "Fiche", historique: false, surFermer: () => fermetureDemandee(v) });
+  v.F = window.Commun.feuille({ cle: `${r.nom}-${k}`, sport: "velo", etiquette: "Fiche", retour: false, surFermer: () => fermetureDemandee(v) });
   v.titre = document.createElement("span"); v.titre.className = "fe-titre"; v.F.entete.appendChild(v.titre);
   v.page = document.createElement("div"); v.page.className = "fe-page"; v.F.corps.classList.add("fe-corps"); v.F.corps.appendChild(v.page);
   // glisser latéralement = onglet voisin (mêmes seuils que le football, ignoré sur les bandes et tableaux défilants)
@@ -3882,13 +3882,15 @@ function depiler(n) {
   window.scrollTo(0, state.fond.y || 0);
   completer(state.fond);
 }
+/* La page gère elle-même « retour » pour ses fiches (`retour: false` au socle) : chaque fiche a une adresse, donc son entrée d'historique, et les
+   liens reçus (notification, adresse saisie) arrivent déjà avec la leur. Le menu garde l'entrée du socle : tout replaceState repasse history.state. */
 /** Fermeture demandée par la feuille (✕, glissement, voile, Échap) : retour à l'adresse d'avant. */
 function fermetureDemandee(v) { if (!v.ferme) history.back(); }
 /** Fiche ouverte directement (lien reçu) : la page de fond est d'abord glissée dessous dans l'historique, pour que « retour » y mène au lieu de
     quitter. Chrome peut ignorer une entrée ajoutée sans geste tant que rien n'a été touché ; au premier toucher elle redevient active. */
 function glisserFond(r) {
   const adresse = location.href;
-  history.replaceState({ k: nouvelleCle(), p: 0 }, "", pageParente(r));
+  history.replaceState({ ...history.state, k: nouvelleCle(), p: 0 }, "", pageParente(r));
   state.fond.k = history.state.k;
   dessiner(parseRoute());
   history.pushState({ k: nouvelleCle(), p: 1 }, "", adresse);
@@ -3910,7 +3912,7 @@ function routeur(opts) {
   const nouvelle = !st || st.k == null;
   if (!nouvelle && st.k === state.kAct && location.hash === state.hashAct) return;   // popstate puis hashchange : une seule fois
   if (nouvelle) {   // p = profondeur dans l'historique de cette visite (0 = première page chargée)
-    st = { k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 };
+    st = { ...history.state, k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 };
     history.replaceState(st, "", location.href);
   }
   const avant = state.prof;
@@ -4715,7 +4717,7 @@ function redirigerAncienneUrl() {
   const an = parseInt(u.searchParams.get("archive") || u.searchParams.get("saison"), 10);
   u.searchParams.delete("archive"); u.searchParams.delete("saison");
   if ((!u.hash || u.hash === "#") && an) u.hash = `#courses/${an}`;
-  history.replaceState(null, "", u.pathname + u.search + u.hash);
+  history.replaceState(history.state, "", u.pathname + u.search + u.hash);
 }
 /** Bouton ☰ (menu du socle) ; socle absent ou incomplet : lien vers le football à sa place. */
 function brancherMenu() {
