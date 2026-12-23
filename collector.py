@@ -2630,6 +2630,16 @@ def _tests_ttt() -> None:
     fiches = riders.build_riders([une], None, season=2024)["riders"]
     for f in fiches.values():
         assert not f.get("results") and set(f["stats"]) == {"race_days", "races"}, f
+    # équipe absente de la source, nommée par corrections_etapes.json ; jamais à la place d'un libellé existant
+    avant, uci._CORR_ETAPES = uci._CORR_ETAPES, {"uci-1": {"2024-05-01": {"equipes": {"1": "Équipe Sourcée", "2": "Autre"}, "source": "s"}}}
+    try:
+        r = copy.deepcopy(une)
+        r["riders"]["a"]["team"] = None
+        assert uci.corriger_fiche(r) and not uci.corriger_fiche(r)
+        finalize_race(r, dt.date(2026, 1, 1))
+        assert r["winner"]["name"] == "Équipe Sourcée" and r["riders"]["c"]["team"] == "France"
+    finally:
+        uci._CORR_ETAPES = avant
     # indéterminable ou contradictoire : aucun vainqueur
     for equipe_b in ("Autre Équipe", None):
         r = copy.deepcopy(une)

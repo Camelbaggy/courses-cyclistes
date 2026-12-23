@@ -404,7 +404,7 @@ _CORR_ETAPES: Optional[Dict[str, Dict[str, Any]]] = None
 
 
 def corrections_etapes() -> Dict[str, Dict[str, Any]]:
-    """{race_id: {date d'étape: {"prologue"?: true, "type"?: "itt"|"ttt"|"road", "source", "verifie_le"}}} : table manuelle
+    """{race_id: {date d'étape: {"prologue"?: true, "type"?: "itt"|"ttt"|"road", "equipes"?: {rang: équipe}, "source", "verifie_le"}}} : table manuelle
     pour ce que DataRide ne dit pas (prologue numéroté « Stage 1 », contre-la-montre typé « IRR »). Sans source : ignorée."""
     global _CORR_ETAPES
     if _CORR_ETAPES is None:
@@ -457,6 +457,13 @@ def corriger_fiche(race: Dict[str, Any]) -> bool:
         if c.get("type") and st.get("type") != c["type"]:
             st["type"] = c["type"]
             modif = True
+        # équipes que la source ne nomme pas (chrono par équipes) : libellé posé sur le seul coureur classé, s'il n'en a pas
+        for rang, nom in (c.get("equipes") or {}).items():
+            for r in (st.get("results") or {}).get("stage") or []:
+                ref = riders.get(r.get("rider_id")) if str(r.get("rank")) == rang else None
+                if ref is not None and not ref.get("team"):
+                    ref["team"] = nom
+                    modif = True
         # prologue que la source numérote « Stage 1 » : il devient le prologue et les étapes suivantes reculent d'un rang
         if c.get("prologue") and st.get("number") == 1:
             st["number"], st["name"] = 0, "Prologue"
