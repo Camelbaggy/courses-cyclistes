@@ -329,6 +329,10 @@ Base des archives (`BASE_ARCHIVES`) : `?archives=<url https ou dossier relatif>`
 `chargerArchive(chemin)` ; site injoignable : message + Réessayer. Les clés null sont absentes des archives (absent = null) ; anciennes classes HC / CH / CPE / AU1 / MNM : libellé d'origine + info-bulle. `cleEdition` DOIT rester alignée avec `collector.cle_edition`,
 `categorieClasse` avec `selection.categorie_classe`, `normIdx` avec `netutil.normalize`.
 
+**Règles d'écran (étape 1, 23/12/2026 ; priment sur les mentions de crédits et de notes ci-dessous)** : aucune explication ni crédit sur les pages ; tous les crédits sont dans `htmlSources()` (« Sources et méthode », repliable, en bas
+de la page Courses ; toute nouvelle source affichée s'y ajoute), seuls restent sous l'image l'auteur / licence des photos et logos Commons. Pas de pied de page ni de `#fiche-credit`. Aucun tableau plus large que son cadre à 360 et 390 px
+(contrôlé par `tools/apercu.py`). Une panne réseau n'est jamais mémorisée comme une absence (404 gardé, sinon `retenter()` oublie à la navigation suivante). « = » réservé aux ex æquo. Zones sûres = `--sai-t/b/l/r`.
+
 ### Design et composants (E2, plan encyclopédie)
 
 Jetons CSS sur `:root` (deux thèmes, ne pas coder de couleur en dur ; le bloc `:root` = thème sombre par défaut ; le clair redéfinit les mêmes jetons dans `:root[data-theme="light"]` ET `@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) }`, à garder identiques ; `--bar-bg` = fond de l'en-tête, `--on-accent` = texte sur `--accent` ; le bouton `#theme-btn` (délégation `data-action="theme"`) cycle auto -> clair -> sombre -> auto, choix mémorisé dans `localStorage` `theme` (absent = auto) et posé sur `<html data-theme>` par un script du `<head>` avant le premier rendu ; `<meta name="theme-color">` suit le thème effectif) : surfaces `--bg` / `--s1` / `--s2` / `--s3`, bordure `--line`, texte `--tx` / `--tx2` / `--tx3`,
