@@ -207,6 +207,21 @@ def normalize(name: str) -> str:
     return " ".join(txt.split())
 
 
+_PREFIXE_EDITION = re.compile(r"^\d{1,3}\s*(?:\^|°|º|ème(?=\s)|e(?=\s)|th(?=\s)|st(?=\s)|nd(?=\s)|rd(?=\s)|\.(?=\s))\s*(?=(?!(?:Mai|Maio|Maggio|Mayo|May)\b)[A-ZÉ]|tour\s)")
+
+
+def nom_affiche(nom: str, course: bool = False) -> str:
+    """Nom tel qu'on l'affiche : scories des sources retirées (un ou deux astérisques, « Ã‰ », apostrophe échappée ; `course` : numéro
+    d'édition en tête). Jamais pour une clé ou un identifiant. Jumeau de `nomAffiche` (index.html)."""
+    t = (nom or "").replace("Ã‰", "É").replace("\\'", "'")
+    t = re.sub(r"(?<!\*)[ \t]*\*{1,2}(?!\*)", "", t)
+    if course:
+        sans = _PREFIXE_EDITION.sub("", t)
+        if sans != t:
+            t = sans[:1].upper() + sans[1:]
+    return t.strip()
+
+
 def slugify(name: str) -> str:
     return normalize(name).replace(" ", "-")
 

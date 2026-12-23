@@ -853,11 +853,18 @@ def _entrees_course(race: Dict) -> List[Tuple[str, Dict]]:
     return sortie
 
 
+def _cle_suivie(nom: Optional[str], pays: Optional[str], alias: Dict[str, str]) -> Optional[str]:
+    """Clé canonique d'une course, seulement si elle diffère de la clé tirée de son nom (changement de nom : `alias_courses.json`)."""
+    return alias.get(cle_edition(nom, pays) or "")
+
+
 def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), aujourdhui: Optional[dt.date] = None,
-                     parcours: Optional[Dict[str, Dict]] = None) -> Dict:
+                     parcours: Optional[Dict[str, Dict]] = None, alias: Optional[Dict[str, str]] = None) -> Dict:
     """Contenu de `jours-<année>.json` (année CIVILE) : {annee, courses: {id: …}, jours: {date: [entrées]}}. Pure : `courses` = fiches
     (saisons UCI quelconques, les premières priment en cas de doublon d'identifiant), `a_venir` = entrées `upcoming` des index (sans
-    fiche : identifiant « av-<nom>-<début> », `av: 1`). Seuls les jours de l'année sont gardés."""
+    fiche : identifiant « av-<nom>-<début> », `av: 1`). Seuls les jours de l'année sont gardés. `k` = clé canonique (voir `_cle_suivie`)."""
+    if alias is None:
+        alias = charger_alias(os.path.join(RACINE, "alias_courses.json"))
     prefixe = f"{annee}-"
     metas: Dict[str, Dict] = {}
     jours: Dict[str, List[Dict]] = {}
@@ -873,7 +880,8 @@ def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), 
         if lot:
             metas[rid] = _plein({"n": race.get("name"), "p": race.get("country"), "f": race.get("flag"), "cl": race.get("uci_class"),
                                  "cat": race.get("category"), "e": 1 if race.get("race_type") == "stage_race" else None,
-                                 "d": race.get("start_date"), "a": race.get("end_date")})
+                                 "d": race.get("start_date"), "a": race.get("end_date"),
+                                 "k": _cle_suivie(race.get("name"), race.get("country"), alias)})
             for d, e in lot:
                 jours.setdefault(d, []).append(e)
     iso = aujourdhui.isoformat() if aujourdhui else ""
@@ -890,7 +898,8 @@ def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), 
         if deja or rid in metas or not dates:
             continue
         metas[rid] = _plein({"n": u["name"], "p": u.get("country"), "f": u.get("flag"), "cl": u.get("uci_class"), "cat": u.get("category"),
-                             "e": 1 if fin > debut else None, "d": debut, "a": fin, "av": 1})
+                             "e": 1 if fin > debut else None, "d": debut, "a": fin, "av": 1,
+                             "k": _cle_suivie(u["name"], u.get("country"), alias)})
         etapes = ((parcours or {}).get(u.get("parcours") or "") or {}).get("etapes") or []
         if etapes:                              # parcours publié : une ligne par étape, rien les jours de repos
             for e in etapes:
@@ -2487,6 +2496,8 @@ def _tests_jours() -> None:
     ttt = dict(un, stages=[dict(un["stages"][0], type="ttt", results={"stage": [{"rank": 1, "rider_id": "a", "time_s": 9}]})],
                riders={"a": fr})
     assert construire_jours(2026, [ttt])["jours"]["2026-12-30"][0]["v"] == {"n": "Eq", "equipe": 1}
+    renommee = construire_jours(2026, [ttt], alias={cle_edition(ttt.get("name"), ttt.get("country")) or "": "ancien nom|FRA"})
+    assert [c.get("k") for c in renommee["courses"].values()] == (["ancien nom|FRA"] if cle_edition(ttt.get("name"), ttt.get("country")) else [None])
 
 
 def _tests() -> None:

@@ -1018,6 +1018,24 @@ details.jc > summary::before { content: none !important; }
 .fav-fls { display: flex; gap: var(--sp2); position: relative; z-index: 2; }
 .fav-fl { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--s2); color: var(--tx); font-size: 1.1rem; cursor: pointer; }
 .fav-fl:disabled { opacity: .35; cursor: default; }
+/* actualité des coureurs, transferts, parcours d'une course à venir */
+.fil { display: flex; flex-direction: column; gap: var(--sp4); }
+.fil h2 { margin-bottom: var(--sp2); }
+.fil-l { grid-template-columns: auto minmax(0, 1fr) auto; }
+.fil-res { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: .8rem; color: var(--tx2); position: relative; z-index: 1; text-decoration: none; overflow-wrap: anywhere; }
+.fil-res b { color: var(--tx); }
+.fil .nm a, .tr-row .nm a { color: inherit; text-decoration: none; }
+.fil-eq, .tr-eq { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.fil-eq .mjs, .tr-eq .mjs, .arrets .mjs { width: 18px; height: 18px; flex: none; display: inline-block; }
+.fil-eq .mjs img, .tr-eq .mjs img, .arrets .mjs img { width: 100%; height: 100%; object-fit: contain; }
+.tr-mv { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: .8rem; color: var(--tx2); }
+.tr-row { grid-template-columns: auto minmax(0, 1fr); }
+.tr-date { font-size: .74rem; color: var(--tx3); }
+.arrets { list-style: none; margin: 0; padding: 0; }
+.fil-eq .mjs:empty, .tr-eq .mjs:empty, .arrets .mjs:empty { display: none; }
+.mv-n small { display: block; }
+.arrets li { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.et-av-l { grid-template-columns: 34px minmax(0, 1fr); }
 </style>
 </head>
 <body>
@@ -1202,10 +1220,20 @@ async function charger(chemin) {
 function chargerArchive(chemin) { return charger(`archives/${chemin}`); }
 
 /** Nom de coureur cliquable (ouvre l'article du coureur) ; sans identifiant : texte simple. */
+/** Nom tel qu'on l'AFFICHE : scories des sources retirées, données, clés d'édition et identifiants inchangés. Seuls les cas sûrs : un ou deux astérisques
+ *  (« Fabio * Taborre »), texte mal décodé « Ã‰ », apostrophe échappée « \\' » ; `course` : numéro d'édition en tête (« 100^ », « 17ème », « 56. »).
+ *  « *** », « ?? » et le reste ne sont pas interprétés. Jumeau de `netutil.nom_affiche` (résumés). */
+function nomAffiche(nom, course) {
+  if (nom == null) return nom;
+  let t = String(nom).replace(/Ã‰/g, "É").replace(/\\'/g, "'").replace(/(?<!\*)[ \t]*\*{1,2}(?!\*)/g, "");
+  if (course) { const av = t; t = t.replace(/^\d{1,3}\s*(?:\^|°|º|ème(?=\s)|e(?=\s)|th(?=\s)|st(?=\s)|nd(?=\s)|rd(?=\s)|\.(?=\s))\s*(?=(?!(?:Mai|Maio|Maggio|Mayo|May)\b)[A-ZÉ]|tour\s)/u, ""); if (t !== av) t = t.charAt(0).toUpperCase() + t.slice(1); }
+  return t.trim();
+}
+const nomC = nom => nomAffiche(nom, true);
 function plink(id, texte, ctx) {
   // ctx (optionnel) : saison dont la fiche doit être lue, « a2023 » (archive) ou « c2027 » (Calendrier) ; défaut : saison de la page affichée
   const c = ctx || state.ctxPage;
-  return id ? `<a class="rlink" href="${esc(hrefCoureur(id, c))}" data-rider="${esc(id)}"${c ? ` data-rctx="${esc(c)}"` : ""}>${esc(texte)}</a>` : esc(texte);
+  return id ? `<a class="rlink" href="${esc(hrefCoureur(id, c))}" data-rider="${esc(id)}"${c ? ` data-rctx="${esc(c)}"` : ""}>${esc(nomAffiche(texte))}</a>` : esc(nomAffiche(texte));
 }
 
 const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, current: null,
@@ -1255,7 +1283,7 @@ function ligneCoureur(ref, label, extra, y) {
   if (!ref) return "";
   return `<div class="winner-line"><span class="pill-label">${esc(label)}</span>${drapeauDe(ref)}
     <div class="who"><div class="nm">${nomDe(ref, y)}</div>
-    <div class="small muted">${esc(ref.team || "")}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
+    <div class="small muted">${esc(nomAffiche(ref.team || ""))}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
 }
 function messageErreur(msg, action) {
   return `<div class="errbox"><div>${esc(msg)}</div>${action ? `<button data-action="${esc(action)}">Réessayer</button>` : ""}</div>`;
@@ -1285,9 +1313,10 @@ function listeCourses(tout, ouvrirTout) {
 }
 function carteCourse(r) {
   const cs = catStyle(r.category);
+  const fiche = r._futur ? hrefAVenir(r.parcours) : "";
   const nomHtml = r._futur
-    ? `<span class="race-name">${esc(r.name)}</span>`
-    : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(r.name)}</a>`;
+    ? fiche ? `<a class="race-name stretch" href="${esc(fiche)}">${esc(nomC(r.name))}</a>` : `<span class="race-name">${esc(nomC(r.name))}</span>`
+    : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(nomC(r.name))}</a>`;
   const v = r.winner || r.leader, an = (pd(r.end_date || r.start_date) || {}).y;
   const inner = `<div class="cal-date">${esc(plage(r.start_date, r.end_date))}</div>
       <div class="cal-main"><div class="card-head" style="margin:0">${flag(r.flag, r.country)}${nomHtml}</div>
@@ -1295,20 +1324,37 @@ function carteCourse(r) {
         ${r._futur ? ' <span class="badge">à venir</span>' : r.status === "in_progress" ? ` <span class="badge live">en cours · ${r.stages_done}${r.stages_total ? "/" + r.stages_total : ""} étapes</span>` : ""}
         ${r.race_type === "stage_race" && !r._futur && r.status !== "in_progress" ? ` <span class="badge">${r.stages_done} étapes</span>` : ""}</div>
         ${!r._futur && (r.winner || r.leader) ? `<div class="small" style="margin-top:4px">${r.winner ? "Vainqueur" : "Leader"} : ${drapeauDe(v)} <b>${nomDe(v, an)}</b></div>` : ""}
-        ${r._futur && r.parcours ? `<details class="resume parcours" data-parcours="${esc(r.parcours)}"><summary>Parcours</summary><div></div></details>` : ""}
       </div>`;
-  return `<div class="card ${r._futur ? "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
+  return `<div class="card ${r._futur ? fiche ? "click cal-item future lk" : "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
 }
 
-/** Étapes d'une course à venir (data/parcours/…, ASO), lues à l'ouverture. */
-async function remplirParcours(d) {
-  const box = d.querySelector("div");
-  if (box.childElementCount) return;
-  try {
-    const P = await charger(d.dataset.parcours);
-    const km = x => x != null ? `${String(x).replace(".", ",")} km` : "";
-    box.innerHTML = (P.etapes || []).map(e => `<p><b>${e.n != null ? `${esc(e.n)}. ` : ""}${esc(dateCourte(e.date))}</b> ${esc(e.de)} → ${esc(e.vers)}<small class="muted"> ${esc([km(e.km), e.type, e.heure_depart ? `départ ${e.heure_depart}` : "", e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · "))}</small></p>`).join("");
-  } catch (e) { box.innerHTML = "<p>Parcours indisponible.</p>"; }
+/** Adresse de la fiche d'une course à venir qui a un parcours publié (« parcours/<site>-<année>.json ») ; vide sinon. */
+function hrefAVenir(chemin) { const m = /^parcours\/([a-z0-9-]{1,60})\.json$/.exec(chemin || ""); return m ? `#avenir/${m[1]}` : ""; }
+async function pageAvenir(r, tok) {
+  const body = cible(), chemin = `parcours/${r.id}.json`;
+  titre("Course");
+  body.innerHTML = `<div class="pg">${squeletteListe()}</div>`;
+  let P, u;
+  try { [P, u] = await Promise.all([charger(chemin), courseAVenir().then(l => l.find(x => x.parcours === chemin))]); }
+  catch (e) {
+    if (tok === state.routeTok) body.innerHTML = `<div class="pg">${e.status === 404 ? htmlVide("Course introuvable") : messageErreur("Parcours indisponible.", "retry")}</div>`;
+    return;
+  }
+  if (tok !== state.routeTok) return;
+  const nom = nomC((u && u.name) || P.course), E = P.etapes || [];
+  const debut = (u && u.start_date) || (E[0] || {}).date, fin = (u && u.end_date) || (E[E.length - 1] || {}).date;
+  titre(nom);
+  const head = poserTete({ cls: "id-course", media: u ? flag(u.flag, u.country) : "", titre: nom, sur: "Course", cat: u ? catStyle(u.category) : "",
+    sub: `<span>${esc(plage(debut, fin))}</span>`, ligne: u ? `<div class="hero-pills">${catBadge(u.category, u.uci_class)}</div>` : "" });
+  const cle = u && cleEdition(u.name, u.country);
+  if (cle) poserEtoile("courses", { id: cle, n: nom, f: u.flag || "" });
+  const lignes = E.map(e => {
+    const meta = [dateCourte(e.date), e.km != null ? `${String(e.km).replace(".", ",")} km` : "", e.type, e.heure_depart ? `départ ${e.heure_depart}` : "",
+      e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · ");
+    return `<div class="crow et-av-l"><span class="rk">${e.n != null ? esc(e.n) : ""}</span><div><div class="nm">${esc([e.de, e.vers].filter(Boolean).join(" → "))}</div><div class="sm">${esc(meta)}</div></div></div>`;
+  }).join("");
+  body.innerHTML = htmlArticle({ head, infobox: "", main: lignes ? `<div class="crows">${lignes}</div>` : htmlVide("Parcours indisponible.") });
+  finPage(tok);
 }
 
 function renderFdj() {
@@ -1318,7 +1364,7 @@ function renderFdj() {
   const manches = (f.races || []).map(m => {
     const dispo = m.race_id && courseParId(m.race_id);
     const cs = catStyle("FDJ");
-    const inner = `<div class="cal-date">${esc(dateCourte(m.date))}</div><div class="cal-main"><span class="race-name">${esc(m.name)}</span></div>`;
+    const inner = `<div class="cal-date">${esc(dateCourte(m.date))}</div><div class="cal-main"><span class="race-name">${esc(nomC(m.name))}</span></div>`;
     return dispo
       ? `<a class="card click cal-item" style="${cs};margin-bottom:6px;text-decoration:none;color:inherit" href="${esc(hrefCourse(m.race_id, ""))}" data-open="${esc(m.race_id)}" data-stage="">${inner}</a>`
       : `<div class="card cal-item ${m.date > (state.index.generated_at || "").slice(0, 10) ? "future" : ""}" style="${cs};margin-bottom:6px">${inner}</div>`;
@@ -1357,7 +1403,7 @@ function ligneUci(r, ids) {
   const lien = r.rider_id && (!ids || (typeof ids === "function" ? ids(r.rider_id) : ids[r.rider_id]));
   return `<div class="row uc ${r.nationality === "FRA" ? "fr" : ""}">
     <div class="rk">${esc(r.rank)}${mv}</div>${drapeauIso3(r.nationality)}
-    <div class="mid"><div class="nm">${lien ? plink(r.rider_id, nom) : esc(nom)}</div><div class="tm">${esc(r.team || "")}</div></div>
+    <div class="mid"><div class="nm">${lien ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}</div><div class="tm">${esc(nomAffiche(r.team || ""))}</div></div>
     <div class="val">${esc(num(r.points))}<small>pts</small></div></div>`;
 }
 /** Casse d'affichage d'un nom écrit en capitales (FDJ United Series) : « Jon BARRENETXEA GOLZARRI » -> « Jon Barrenetxea Golzarri », « Van der », « McNulty », « O'Connor ».
@@ -1377,7 +1423,7 @@ function ligneUciTr(r, ids) {
   const nom = r.name || r.rider || "";
   const lien = r.rider_id && (!ids || (typeof ids === "function" ? ids(r.rider_id) : ids[r.rider_id]));
   const dot = r.rank >= 1 && r.rank <= 3 ? `<i class="dot r${r.rank}" aria-hidden="true"></i>` : "";
-  const who = `${r.nationality === undefined ? "" : drapeauIso3(r.nationality)}${lien ? plink(r.rider_id, nom) : esc(nom)}${r.team ? `<div class="sub-rider">${esc(r.team)}</div>` : ""}`;
+  const who = `${r.nationality === undefined ? "" : drapeauIso3(r.nationality)}${lien ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}${r.team ? `<div class="sub-rider">${esc(nomAffiche(r.team))}</div>` : ""}`;
   return `<tr${r.nationality === "FRA" ? ' class="tr-fr"' : ""}><td>${dot}${esc(r.rank)}${mv}</td><td class="tl">${who}</td><td><b>${esc(num(r.points))}</b></td></tr>`;
 }
 function filtrerUci(rows) {
@@ -1464,14 +1510,14 @@ function blocVictoiresFr(ix) {
     const st = refLibelle(w.label, w.stage_number);
     return `<div class="wins-row lk"><span class="d">${esc(dateCourte(w.date))}</span>
       <span class="l"><a class="stretch" href="${esc(hrefCourse(w.race_id, st))}" data-open="${esc(w.race_id)}" data-stage="${esc(st)}">${flag("fr", "France")} <b>${esc(w.rider)}</b></a>
-        <small>${esc(w.race_name)}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span></div>`;
+        <small>${esc(nomC(w.race_name))}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span></div>`;
   }).join("");
   return `<details class="card table-card"${W.length <= 8 ? " open" : ""}><summary class="group-title" style="cursor:pointer">Victoires françaises · ${W.length}</summary>${lignes}</details>`;
 }
 /* ---- coureurs français (vue de la page Coureurs) ---- */
 function nomCourseAnnee(x, D) {
   const c = (D.races || {})[x.race_id] || {}, ci = courseParId(x.race_id);
-  const nom = c.name || (ci && ci.name) || x.race_id;
+  const nom = nomC(c.name || (ci && ci.name) || x.race_id);
   const an = (pd(x.date) || {}).y;
   const lab = x.label && x.label !== "Course" ? ` · ${x.label}` : "";
   return `${nom}${an ? " " + an : ""}${lab}`;
@@ -1607,11 +1653,16 @@ function renderParcours(st) {
     ${!cols && !pav && r.profile !== "clm" ? '<div class="small muted">Aucun col ni secteur pavé renseigné.</div>' : ""}</div>`;
 }
 
+/** Résumé : les mêmes noms nettoyés que le reste de la page (le nom brut de la course ouverte y est remplacé). */
+function texteAffiche(t) {
+  const n = state.course && state.course.name;
+  return nomAffiche(n ? String(t).split(n).join(nomC(n)) : t);
+}
 function renderResume(st) {
   if (!st) return "";
   if (!st.ai_summary) return `<div class="card"><h2 class="h-sec">Résumé</h2><div class="small muted">Résumé non disponible pour cette étape.</div></div>`;
   return `<div class="card"><h2 class="h-sec">Résumé</h2>
-    <div style="font-size:.92rem;line-height:1.55">${esc(st.ai_summary)}</div></div>`;
+    <div style="font-size:.92rem;line-height:1.55">${esc(texteAffiche(st.ai_summary))}</div></div>`;
 }
 
 function renderFrancaisEnVue(st) {
@@ -1685,7 +1736,7 @@ function ligneHTML(r, cle, c, mvt) {
   let rk = r.rank != null ? String(r.rank) : "–";
   if (mvt != null && mvt !== 0) rk += `<small class="${mvt > 0 ? "up" : "down"}">${mvt > 0 ? "▲" : "▼"}${Math.abs(mvt)}</small>`;
   return `<div class="row ${fr ? "fr" : ""}"><div class="rk${r.status ? "" : rangClasse(r.rank)}">${rk}</div>${ref ? flag(ref.flag, ref.nationality) : "<span></span>"}
-    <div class="mid"><div class="nm">${ref ? plink(r.rider_id, nom) : esc(nom)}</div><div class="tm">${ref && ref.team ? lienEquipe(ref.team, saisonCourse(c)) : ""}</div></div>
+    <div class="mid"><div class="nm">${ref ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}</div><div class="tm">${ref && ref.team ? lienEquipe(ref.team, saisonCourse(c)) : ""}</div></div>
     <div class="val ${cls2}">${esc(val)}${sous ? `<small>${esc(sous)}</small>` : ""}</div></div>`;
 }
 
@@ -1814,7 +1865,7 @@ function renderFiche() {
   const tabs = onglets(c, sel);
   if (!tabs.find(t => t.cle === state.sub)) state.sub = (tabs[0] || {}).cle || null;
   const entete = htmlEnteteEtape(c, stage, sel);
-  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: c.name, f: c.flag || "" });
+  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: nomC(c.name), f: c.flag || "" });
   const tp = c.race_type === "stage_race" ? `<span class="badge ${c.status === "in_progress" ? "live" : ""}">${c.status === "in_progress" ? "en cours" : "terminée"}</span>` : "";
   const subtabs = tabs.length ? htmlOngletsCourse(c, tabs, state.sub) : "";
   const nPart = state.sub === "participants" ? participantsCourse(c).filter(x => !state.frOnly || (x.ref && x.ref.is_french)).length : 0;
@@ -1830,7 +1881,7 @@ function renderFiche() {
     c.race_type ? ["Type", TYPES_EPREUVE[c.race_type] || ""] : null,
     c.race_type === "stage_race" && !prog && c.stages_done ? ["Étapes", `${c.stages_done}${c.stages_total ? "/" + c.stages_total : ""}`] : null,
   ].filter(x => x && x[1]);
-  const head = poserTete({ cls: "id-course", media: flag(c.flag, c.country), titre: c.name, sur: "Course", cat: catStyle(c.category),
+  const head = poserTete({ cls: "id-course", media: flag(c.flag, c.country), titre: nomC(c.name), sur: "Course", cat: catStyle(c.category),
     sub: `<span>${esc([nomPays(c.country), dates.trim()].filter(Boolean).join(" · "))}</span>${catBadge(c.category, c.uci_class)}${tp}`, ligne: prog });
   const infobox = htmlInfobox({
     faits,
@@ -1848,7 +1899,7 @@ function renderFiche() {
       : '<div class="card"><div class="empty">Classement non publié</div></div>'}
   </div>`;
   body.innerHTML = htmlArticle({ cls: "art-ed", head, infobox, main, navbox: "" });
-  document.title = `${c.name}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
+  document.title = `${nomC(c.name)}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
   majNavEdition(c);
   const ch = document.querySelector("#stage-chips .active");   // puce active visible : on ne fait défiler que le conteneur, jamais la page
   if (ch) { const box = document.getElementById("stage-chips"); box.scrollLeft = ch.offsetLeft - box.clientWidth / 2 + ch.clientWidth / 2; }
@@ -2102,7 +2153,7 @@ function equipeDeLibelle(libelle, saison) {
 /** Nom d'équipe cliquable (article d'équipe) quand l'équipe-saison existe ; sinon texte simple. */
 function lienEquipe(libelle, saison, cl) {
   const q = equipeDeLibelle(libelle, saison);
-  return q ? `<a class="tlink${cl ? " " + cl : ""}" href="${esc(hrefEquipeSaison(q.id, saison, q.e.lignee))}">${esc(nomEquipeAff(libelle, q.e))}</a>` : esc(libelle);
+  return q ? `<a class="tlink${cl ? " " + cl : ""}" href="${esc(hrefEquipeSaison(q.id, saison, q.e.lignee))}">${esc(nomEquipeAff(libelle, q.e))}</a>` : esc(nomAffiche(libelle));
 }
 function selectionNationale(c, libelle) {
   const E = state.eqSaison[saisonCourse(c)];
@@ -2419,7 +2470,7 @@ async function chargerCourse(id) {
 async function pageCourse(r, tok) {
   const main = cible(), id = r.id, etape = r.etape;
   const ci = courseParId(id);
-  titre(ci ? ci.name : "Course");
+  titre(ci ? nomC(ci.name) : "Course");
   if (!state.course || state.course.id !== id) {
     state.course = null;
     main.innerHTML = `<article class="art"><div class="loading">Chargement de la fiche…</div></article>`;
@@ -2510,7 +2561,7 @@ async function chargerPays() {
   return state.pays;
 }
 /** Nom affiché d'une équipe-saison : une sélection nationale porte le nom français de son pays (libellé UCI en anglais). */
-function nomEquipeAff(nom, e) { const p = e && e.nationale && e.pays && state.pays && state.pays[e.pays]; return (p && p.nom) || nom; }
+function nomEquipeAff(nom, e) { const p = e && e.nationale && e.pays && state.pays && state.pays[e.pays]; return (p && p.nom) || nomAffiche(nom); }
 /** Nom anglais d'un pays (libellé des sélections chez l'UCI), d'après le code ISO3 ; "" si inconnu. */
 function nomPaysAnglais(iso3) { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(ISO3[iso3].toUpperCase()); } catch (e) { return ""; } }
 function nomPays(iso) { const p = state.pays && state.pays[iso]; const h = DRAPEAUX_HIST[String(iso || "").toLowerCase()]; return (p && p.nom) || (h && h.nom) || iso || ""; }
@@ -2523,11 +2574,11 @@ function nomCourse(cle, saison) {
   const C = cle && (state.coursesEnt[lettreId(cle)] || {})[cle];
   if (!C || !C.noms) return null;
   let premier = null;
-  for (const [nom, ys] of Object.entries(C.noms)) { if ((ys || []).includes(saison)) return nom; if (!premier) premier = nom; }
-  return premier;
+  for (const [nom, ys] of Object.entries(C.noms)) { if ((ys || []).includes(saison)) return nomC(nom); if (!premier) premier = nom; }
+  return nomC(premier);
 }
 function nomCoursePalmares(x) {
-  const n = nomCourse(x.course, x.season) || (courseParId(x.race_id) || {}).name;
+  const n = nomCourse(x.course, x.season) || nomC((courseParId(x.race_id) || {}).name);
   if (n) return n;
   const brut = String(x.course || "").split("|")[0];
   return brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : x.race_id;
@@ -2767,8 +2818,11 @@ function articleCoureur(cr) {
     wd && wd.lieu && wd.lieu.libelle ? ["Lieu", wd.lieu.libelle] : null,
   ].filter(Boolean);
   const notes = notesCorrections(cr.ent);
+  const T = state.transferts, ids = [state.route.id, cr.cid].filter(Boolean);
+  const suite = T && T.transferts.filter(t => !t.en_saison && ids.includes(t.coureur.rider_id) && t.vers && t.vers.nom).pop();
+  const suiteHtml = suite ? `<div class="id-eq id-suite"><span class="id-eql">${esc(T.saison)} :</span> ${esc(suite.vers.nom)}</div>` : "";
   return {
-    tete: { cls: "id-coureur", media: photo, credit, titre: h.name || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml, sur: "Coureur" },
+    tete: { cls: "id-coureur", media: photo, credit, titre: nomAffiche(h.name) || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml + suiteHtml, sur: "Coureur" },
     infobox: faits.length || notes ? htmlInfobox({ credit: notes, faits }) : "",
   };
 }
@@ -2961,7 +3015,7 @@ function htmlParcours(cr) {
   });
   const ans = x => x.deb == null ? "" : x.depuis ? `depuis ${x.deb}` : x.deb === x.fin ? String(x.deb) : `${x.deb}–${x.fin}`;
   const avecMj = L.some(x => x.mj);
-  const li = L.map(x => `<li><span class="nm">${avecMj ? `<span class="eq-mj">${x.mj ? slotMaillot(x.mj.team, x.mj.y) : ""}</span>` : ""}${x.href ? `<a class="tlink" href="${esc(x.href)}">${esc(x.nom)}</a>` : esc(x.nom)}</span><span class="an">${esc(ans(x))}</span></li>`).join("");
+  const li = L.map(x => `<li><span class="nm">${avecMj ? `<span class="eq-mj">${x.mj ? slotMaillot(x.mj.team, x.mj.y) : ""}</span>` : ""}${x.href ? `<a class="tlink" href="${esc(x.href)}">${esc(nomAffiche(x.nom))}</a>` : esc(nomAffiche(x.nom))}</span><span class="an">${esc(ans(x))}</span></li>`).join("");
   const natL = nat.length ? `<div class="tbl-note">Sélection nationale : ${nat.slice().reverse().map(n => lienEquipeRef(String(n.y), n.ref, n.y)).join(", ")}</div>` : "";
   return `<div class="card"><h2 class="h-sec">Équipes</h2><ul class="eqlist">${li}</ul>${natL}</div>`;
 }
@@ -3009,7 +3063,7 @@ function htmlSaison(cr) {
   } else {
     pal = groupes.map(g => {
       const c = (D.races || {})[g.id] || {}, ci = courseParId(g.id);
-      const nom = c.name || (ci && ci.name) || g.id;
+      const nom = nomC(c.name || (ci && ci.name) || g.id);
       return `<div class="card table-card pal-group">
         <button class="pal-head" data-open="${esc(g.id)}" data-stage="">${ci ? flag(ci.flag, ci.country) : ""}<span class="n">${esc(nom)}</span>${c.category ? catBadge(c.category, c.uci_class) : ""}</button>
         ${g.items.map(x => {
@@ -3027,7 +3081,7 @@ function renderCoureur() {
   const cr = state.cr, body = cible();
   if (!cr || !state.route || state.route.nom !== "coureur") return;
   const h = identite(cr);
-  titre(h.name || "Coureur");
+  titre(nomAffiche(h.name) || "Coureur");
   const defs = ongletsCoureur(cr);
   if (!h.name || !defs.length) {
     body.innerHTML = `<div class="pg"><div class="vide">${cr.msg && !cr.ent ? esc(cr.msg) : "Pas d'archives pour ce coureur"}</div></div>`;
@@ -3106,7 +3160,7 @@ async function pageCoureur(r, tok) {
     state.cr = null;
     main.innerHTML = `<article class="art">${squeletteCoureur()}</article>`;
     let cr;
-    try { cr = await construireCoureur(id, ctx, cle); }
+    try { [cr, state.transferts] = await Promise.all([construireCoureur(id, ctx, cle), chargerTransferts()]); }
     catch (e) {
       console.warn("Fiche coureur indisponible :", e.message);
       if (tok !== state.routeTok) return;
@@ -3138,7 +3192,7 @@ async function pageCoureurHistorique(r, tok) {
   const naiss = f.birth_date ? dateWd(f.birth_date, f.birth_precision) : "", deces = f.death_date ? dateWd(f.death_date, f.death_precision) : "";
   const P = f.palmares_historique || [];
   const T = f.totaux || {};
-  const tete = { cls: "id-coureur", media: `<div class="hero-photo"><span aria-hidden="true">${esc(initialesDe(f.name))}</span></div>`, titre: f.name, sur: "Coureur",
+  const tete = { cls: "id-coureur", media: `<div class="hero-photo"><span aria-hidden="true">${esc(initialesDe(f.name))}</span></div>`, titre: nomAffiche(f.name), sur: "Coureur",
     sub: `${f.flag ? flag(f.flag, "") : ""}<span>${esc([nat.map(nomPays).join(" / "), "Palmarès historique"].filter(Boolean).join(" · "))}</span>` };
   const infobox = htmlInfobox({ faits: [naiss ? ["Naissance", naiss] : null, deces ? ["Décès", deces] : null].filter(Boolean) });
   const cles = [...new Set(P.map(x => lettreId(x.course)))];
@@ -3163,7 +3217,7 @@ function nomRecent(C, cle) {
     const m = (ys || []).length ? Math.max(...ys) : -1;
     if (!best || m > best.m || (m === best.m && nom < best.nom)) best = { nom, m };
   }
-  if (best) return best.nom;
+  if (best) return nomC(best.nom);
   const brut = String(cle || "").split("|")[0];
   return brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : "Épreuve";
 }
@@ -3402,7 +3456,7 @@ async function construireEquipe(r) {
       return construireEquipe({ id, sansRedirection: true });
     }
     const eq = modeleLignee(L);
-    await chargerCoursesEquipe(eq);
+    [eq.suivant] = await Promise.all([mouvementsSuivants(eq), chargerCoursesEquipe(eq)]);
     return eq;
   }
   const y = +r.id.slice(-4);
@@ -3419,7 +3473,7 @@ async function construireEquipe(r) {
     try { const P = await chargerEquipesSaison(y - 1), k = r.id.replace(/-\d{4}$/, `-${y - 1}`); prec = aPropre(P, k) ? effectifDe(P[k]) : []; } catch (x) { prec = []; }
   }
   const eq = modeleSaison(r.id, y, e, prec);
-  await chargerCoursesEquipe(eq);
+  [eq.suivant] = await Promise.all([mouvementsSuivants(eq), chargerCoursesEquipe(eq)]);
   return eq;
 }
 /** Coureurs connus de l'article (effectifs de toutes ses saisons) : identifiant -> {n, f}. */
@@ -3499,7 +3553,7 @@ function articleEquipe(eq) {
 function ongletsEquipe(eq) {
   const A = eq.annees.map(a => eq.saisons[a]), out = [];
   if (A.some(s => (s.effectif || []).length)) out.push({ k: "effectif", l: "Effectif" });
-  if (Object.keys(eq.mouvements).length) out.push({ k: "mouvements", l: "Mouvements" });
+  if (eq.suivant || Object.keys(eq.mouvements).length) out.push({ k: "mouvements", l: "Mouvements" });
   if (A.some(s => (s.victoires || []).length)) out.push({ k: "palmares", l: "Palmarès" });
   if (A.some(s => Object.keys(s.grands_tours || {}).length)) out.push({ k: "gt", l: "Grands tours" });
   if (eq.type === "lignee" && (eq.noms.length || A.some(s => s.libelle))) out.push({ k: "historique", l: "Historique" });
@@ -3519,10 +3573,10 @@ function htmlMouvementsEquipe(eq) {
   const liste = (ids, an) => ids.length ? `<ul>${ids.map(id => `<li>${drapeauCoureurEq(eq, id)}${plink(id, nomCoureurEq(eq, id), ctxSaison(an))}</li>`).join("")}</ul>` : '<div class="none">Aucun</div>';
   const html = ys.map((y, i) => {
     const m = eq.mouvements[y], A = m.arrivees || [], D = m.departs || [];
-    return `<details class="mv-an"${i === 0 ? " open" : ""}><summary><span>${esc(y)}</span><small>par rapport à ${esc(m.depuis)}</small></summary><div class="mv-body"><div class="mv-grid">
+    return `<details class="mv-an"${i === 0 && !eq.suivant ? " open" : ""}><summary><span>${esc(y)}</span><small>par rapport à ${esc(m.depuis)}</small></summary><div class="mv-body"><div class="mv-grid">
       <div class="mv-col in"><h3>Arrivées · ${A.length}</h3>${liste(A, y)}</div><div class="mv-col out"><h3>Départs · ${D.length}</h3>${liste(D, m.depuis)}</div></div></div></details>`;
   }).join("");
-  return html;
+  return (eq.suivant ? htmlMouvementsSuivants(eq.suivant) : "") + html;
 }
 /** Catégorie (badge, filet) d'une victoire : classe UCI de l'édition d'après l'entité de la course (entites/courses) ; vide si inconnue. */
 function classeVictoire(v, an) {
@@ -3727,7 +3781,7 @@ function htmlResultats() {
         const n = i++;
         const sub = sousTitreResultat(e);
         const badge = e.t === "l" ? '<span class="badge">Lignée</span>' : e.nat ? '<span class="badge">Sélection</span>' : "";
-        return `<button class="sr-item nav${S.sel === n ? " sel" : ""}" role="option" aria-selected="${S.sel === n}" id="sr-i${n}" data-sr="${e.t}" data-id="${esc(e.id)}">${fl}<span class="sr-main"><span class="nm">${esc(nomResultat(e))}</span>${sub ? `<span class="sr-sub">${esc(sub)}</span>` : ""}</span>${badge}${yr}</button>`;
+        return `<button class="sr-item nav${S.sel === n ? " sel" : ""}" role="option" aria-selected="${S.sel === n}" id="sr-i${n}" data-sr="${e.t}" data-id="${esc(e.id)}">${fl}<span class="sr-main"><span class="nm">${esc(nomAffiche(nomResultat(e), e.t === "r"))}</span>${sub ? `<span class="sr-sub">${esc(sub)}</span>` : ""}</span>${badge}${yr}</button>`;
       }
       return "";
     }).join("");
@@ -3808,7 +3862,10 @@ function parseRoute() {
     case "course": return /^[\w-]+$/.test(seg[1] || "") && (seg[2] == null || /^\w+$/.test(seg[2])) ? { nom: "course", famille: "courses", id: seg[1], etape: seg[2] ?? null } : { nom: "introuvable" };
     case "equipe": return /^Q\d+$/.test(seg[1] || "") ? { nom: "equipe", famille: "equipes", qid: seg[1], s: an(q.get("s")) }
       : /^[a-z0-9]+(-[a-z0-9]+)*-\d{4}$/.test(seg[1] || "") ? { nom: "equipe", famille: "equipes", id: seg[1], s: null } : { nom: "introuvable" };
-    case "equipes": return { nom: "equipes", famille: "equipes", saison: an(seg[1]), cat: q.get("cat") || "all", q: q.get("q") || "", tri: q.get("tri") || "nom" };
+    case "equipes": return { nom: "equipes", famille: "equipes", saison: an(seg[1]), cat: q.get("cat") || "all", q: q.get("q") || "", tri: q.get("tri") || "nom",
+      vue: q.get("vue") === "transferts" ? "transferts" : "", niveau: ["WT", "Pro", "Cont", "all"].includes(q.get("n")) ? q.get("n") : "WT",
+      fav: q.get("fav") === "1", fr: q.get("fr") === "1", eq: q.get("eq") || "" };
+    case "avenir": return /^[a-z0-9-]{1,60}$/.test(seg[1] || "") ? { nom: "avenir", famille: "courses", id: seg[1] } : { nom: "introuvable" };
     case "coureurs": return { nom: "coureurs", famille: "coureurs", vue: q.get("vue") === "francais" ? "francais" : "annuaire", q: q.get("q") || "", nat: q.get("nat") || "",
       act: q.get("act") || "", eq: q.get("eq") || "", tri: ["nom", "vic", "uci"].includes(q.get("tri")) ? q.get("tri") : "pert" };
     case "coureur": return /^[\w-]+$/.test(seg[1] || "") ? { nom: "coureur", famille: "coureurs", id: seg[1], s: q.get("s") || "" } : { nom: "introuvable" };
@@ -3824,7 +3881,7 @@ function titre(t) {
 function majMenu(f) {
   document.querySelectorAll("[data-nav]").forEach(a => { const on = a.dataset.nav === f; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
-const PAGES_RETOUR = ["coureur", "epreuve", "course", "equipe", "recherche", "introuvable"];
+const PAGES_RETOUR = ["coureur", "epreuve", "course", "equipe", "avenir", "recherche", "introuvable"];
 /** Bouton retour (mobile) et recherche d'en-tête : visibilité selon la page affichée. */
 function majNavigation(r) {
   document.body.dataset.back = PAGES_RETOUR.includes(r.nom) ? "1" : "0";
@@ -3838,7 +3895,7 @@ function pageParente(r) {
     if (nv && nv.cle) return `#epreuve/${encodeURIComponent(nv.cle)}`;
     return c && c.season != null ? `#courses/${c.season}` : "#courses";
   }
-  return { coureur: "#coureurs", equipe: "#equipes", epreuve: "#courses/epreuves" }[nom] || "#/";
+  return { coureur: "#coureurs", equipe: "#equipes", epreuve: "#courses/epreuves", avenir: "#courses?vue=avenir" }[nom] || "#/";
 }
 /** Retour : historique de l'application s'il y en a un (navigation pendant cette visite), sinon la page parente. */
 function retour() {
@@ -3854,7 +3911,7 @@ function finPage(tok) {
   if (state.restaurer != null) { defileur().scrollTo(0, state.restaurer); state.restaurer = null; }
 }
 const PAGES = { accueil: pageAccueil, courses: pageCourses, epreuve: pageEpreuve, course: pageCourse, equipes: pageEquipes, coureurs: pageCoureurs,
-  coureur: pageCoureur, equipe: pageArticleEquipe, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
+  coureur: pageCoureur, equipe: pageArticleEquipe, avenir: pageAvenir, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
 
 /* ================== favoris (socle commun) ================== */
 const FAV = { coureurs: "velo-favoris-coureurs", equipes: "velo-favoris-equipes", courses: "velo-favoris-courses" };
@@ -3911,7 +3968,7 @@ function htmlFavoris(type) {
   const ed = favEdit === type && L.length > 1;
   const b = (e, d, i) => `<button type="button" class="fav-fl" data-action="fav-dep" data-type="${type}" data-id="${esc(e.id)}" data-d="${d}" aria-label="${d < 0 ? "Monter" : "Descendre"} ${esc(e.n)}"${(d < 0 ? i === 0 : i === L.length - 1) ? " disabled" : ""}>${d < 0 ? "↑" : "↓"}</button>`;
   return `<section class="fav"><div class="fav-tete"><h2 class="sec-h">Favoris</h2>${L.length > 1 ? `<button type="button" class="fav-org" data-action="fav-edit" data-type="${type}">${ed ? "Terminé" : "Réorganiser"}</button>` : ""}</div>
-    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(e.n)}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
+    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(nomAffiche(e.n, type === "courses"))}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
 }
 const cacherFavoris = oui => cible().querySelectorAll(".fav-slot").forEach(n => { n.hidden = oui; });
 /** Emplacement rempli par majFavoris (page de fond comprise). */
@@ -3923,7 +3980,6 @@ function majFavoris() {
 document.addEventListener("change", e => { if (e.target.id === "jb-input" && e.target.value) allerJour(e.target.value); });
 document.addEventListener("toggle", e => {
   const d = e.target;
-  if (d.matches && d.matches("details.parcours") && d.open) remplirParcours(d);
   if (d.matches && d.matches("details.jc")) { if (d.open) joursFermes.delete(d.dataset.jc); else joursFermes.add(d.dataset.jc); }
 }, true);
 function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t); if (F && F.surChangement) F.surChangement(majFavoris); }); }
@@ -3931,7 +3987,7 @@ function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t)
 /* ================== feuilles (socle commun) ================== */
 /* Comme au football : les fiches (course, épreuve, coureur, équipe) s'ouvrent en feuilles empilables par-dessus la page de fond. Une feuille = une entrée
    d'historique ; le retour arrière ferme celle du dessus, la fermer revient à l'adresse d'avant. Sans le socle : les fiches restent des pages. */
-const FICHES = ["course", "epreuve", "coureur", "equipe"];
+const FICHES = ["course", "epreuve", "coureur", "equipe", "avenir"];
 /* feuille() rend null sans la feuille de style du socle : la page garde alors l'affichage en pages */
 const avecFeuilles = () => !!(window.Commun && typeof window.Commun.feuille === "function" && getComputedStyle(document.documentElement).getPropertyValue("--cm-composants").trim());
 /** Où dessine la page courante et ce qui défile : la feuille du dessus, sinon la page de fond. */
@@ -3991,7 +4047,7 @@ function empiler(r, k, p) {
   actu.addEventListener("click", () => actualiser());
   v.F.actions.prepend(actu);
   state.pile.push(v); state.vue = v;
-  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
+  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", avenir: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
   document.body.classList.add("fe-ouverte");
   v.F.ouvrir();
   dessiner(r);
@@ -4070,7 +4126,11 @@ function routeur(opts) {
 }
 /** Lien reçu de l'extérieur (notification de l'application), à chaud : ouvre l'adresse sans recharger. */
 window.ouvrirLien = url => {
-  const h = new URL(url, location.href).hash || "#/";
+  const u = new URL(url, location.href);
+  // Lien d'une notification ou d'un widget : toujours une adresse du foot ; « ?velo=course/… » désigne une course d'ici, le reste s'ouvre là-bas
+  const v = /^course\/(uci-[a-z0-9-]{1,40}(\/(?:F|\d{1,3}[a-z]?))?)$/.exec(u.searchParams.get("velo") || "");
+  if (!v && u.pathname !== location.pathname) { if (u.origin === location.origin) location.assign(u.href); return; }
+  const h = v ? `#course/${v[1]}` : u.hash || "#/";
   if (h !== location.hash) go(h);
 };
 async function pageIntrouvable(r, tok) {
@@ -4141,7 +4201,7 @@ function slotMaillot(equipe, date) {
   return equipe && y ? `<span class="mjs" data-eq="${esc(equipe)}" data-y="${y}"></span>` : "";
 }
 function majMaillotsAccueil() {
-  if (!state.route || !["accueil", "course", "courses", "coureur", "equipes"].includes(state.route.nom)) return;
+  if (!state.route || !["accueil", "course", "courses", "coureur", "coureurs", "equipes", "equipe"].includes(state.route.nom)) return;
   const zone = state.vue ? state.vue.F.el : cible();
   zone.querySelectorAll(".eqw[data-eqw]").forEach(sl => {
     const y = +sl.dataset.y;
@@ -4185,7 +4245,7 @@ function htmlUne(x, it) {
   if (x) {
     return `<button class="une o0" style="${catStyle(x.category)}" data-open="${esc(x.id)}" data-stage="">
       <span class="une-tag">EN COURS</span>
-      <span class="une-nom">${flag(x.flag, x.country)}<span>${esc(x.name)}</span></span>
+      <span class="une-nom">${flag(x.flag, x.country)}<span>${esc(nomC(x.name))}</span></span>
       <span class="une-sub"><span>${esc(plage(x.start_date, x.end_date))}</span>${catBadge(x.category, x.uci_class)}</span>
       ${x.race_type === "stage_race" ? htmlProgression(x.stages_done, x.stages_total) : ""}
       ${x.leader ? `<span class="une-ligne"><span>Leader : ${flag(x.leader.flag, x.leader.nationality)} <b>${esc(x.leader.name)}</b>${x.leader.team ? ` <span class="eq">· ${esc(x.leader.team)}</span>` : ""}</span>${slotMaillot(x.leader.team, x.start_date)}</span>` : ""}
@@ -4195,9 +4255,9 @@ function htmlUne(x, it) {
   const c = courseParId(it.race_id), w = it.winner, sn = refLibelle(it.label, it.stage_number);
   return `<button class="une o0" style="${catStyle(c && c.category)}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">
     <span class="une-tag">DERNIER RÉSULTAT</span>
-    <span class="une-nom">${flag(c && c.flag, c && c.country)}<span>${esc(it.race_name)}</span></span>
+    <span class="une-nom">${flag(c && c.flag, c && c.country)}<span>${esc(nomC(it.race_name))}</span></span>
     <span class="une-sub"><span>${esc(it.label)} · ${esc(dateCourte(it.date))}</span>${c ? catBadge(c.category, c.uci_class) : ""}</span>
-    ${w ? `<span class="une-ligne"><span>Vainqueur : ${drapeauDe(w)} <b>${esc(w.name)}</b>${w.team ? ` <span class="eq">· ${esc(w.team)}</span>` : ""}</span>${slotMaillot(w.equipe ? w.name : w.team, it.date)}</span>` : ""}
+    ${w ? `<span class="une-ligne"><span>Vainqueur : ${drapeauDe(w)} <b>${esc(nomAffiche(w.name))}</b>${w.team ? ` <span class="eq">· ${esc(nomAffiche(w.team))}</span>` : ""}</span>${slotMaillot(w.equipe ? w.name : w.team, it.date)}</span>` : ""}
   </button>`;
 }
 /** Carte d'un dernier résultat de l'accueil : filet de catégorie, maillot du vainqueur, résumé replié. */
@@ -4205,10 +4265,10 @@ function carteAccueil(it) {
   const c = courseParId(it.race_id), sn = refLibelle(it.label, it.stage_number), w = it.winner, bf = it.best_french;
   const an = (pd(it.date) || {}).y;
   return `<article class="rcard lk" style="${catStyle(c && c.category)}">
-    <div class="rc-head">${flag(c?.flag, c?.country)}<a class="race-name stretch" href="${esc(hrefCourse(it.race_id, sn))}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">${esc(it.race_name)}</a>${c ? catBadge(c.category, c.uci_class) : ""}</div>
+    <div class="rc-head">${flag(c?.flag, c?.country)}<a class="race-name stretch" href="${esc(hrefCourse(it.race_id, sn))}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">${esc(nomC(it.race_name))}</a>${c ? catBadge(c.category, c.uci_class) : ""}</div>
     <div class="rc-sub">${esc(it.label)} · ${esc(dateCourte(it.date))}</div>
     ${w ? `<div class="winner-line"><span class="pill-label">Vainqueur</span>${drapeauDe(w)}
-      <div class="who"><div class="nm">${nomDe(w, an)}</div><div class="small muted eq-l">${slotMaillot(w.equipe ? w.name : w.team, it.date)}<span>${esc(w.team || "")}</span></div></div></div>` : ""}
+      <div class="who"><div class="nm">${nomDe(w, an)}</div><div class="small muted eq-l">${slotMaillot(w.equipe ? w.name : w.team, it.date)}<span>${esc(nomAffiche(w.team || ""))}</span></div></div></div>` : ""}
     ${bf && bf.rank !== 1 ? ligneCoureur(bf.rider, "Meilleur FR", `${rang(bf.rank)}${bf.classification === "gc" ? " au général" : ""}`, an) : ""}
     ${it.ai_summary ? `<details class="resume"><summary>Résumé</summary><p>${esc(it.ai_summary)}</p></details>` : ""}
   </article>`;
@@ -4219,7 +4279,7 @@ function blocFrancais(ix) {
   const W = T.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5);
   return `<div class="blk-h"><h2>Français à la une</h2><a href="${esc(hrefCoureurs({ vue: "francais" }))}">Les Français</a></div>
     <div class="minis">${W.map(w => `<button class="mini" data-open="${esc(w.race_id)}" data-stage="${esc(refLibelle(w.label, w.stage_number))}">
-      <span class="d">${esc(dateCourte(w.date))}</span><span class="t"><b>${flag("fr", "France")} ${esc(w.rider)}</b><small>${esc(w.race_name)}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span>
+      <span class="d">${esc(dateCourte(w.date))}</span><span class="t"><b>${flag("fr", "France")} ${esc(nomAffiche(w.rider))}</b><small>${esc(nomC(w.race_name))}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span>
       <span class="badge fr">1er</span></button>`).join("")}</div>
     <div class="count-line" style="margin-top:6px">${T.length} victoire${T.length > 1 ? "s" : ""} française${T.length > 1 ? "s" : ""} en ${esc(ix.season ?? state.current)}</div>`;
 }
@@ -4260,7 +4320,7 @@ function blocCeJourLa(L) {
   const auj = new Date();
   return `<div class="blk-h"><h2>Ce jour-là</h2><span class="small muted">${jourMois(auj.getDate())} ${MOIS[auj.getMonth()]}</span></div>
     <div class="minis">${L.map(x => `<a class="mini" href="${esc(x.href)}"><span class="d">${esc(x.an)}</span>
-      <span class="t"><b>${flag(x.flag, nomPays(x.pays))} ${esc(x.nom)}</b><small>${x.win.flag ? flag(x.win.flag, x.win.nat || "") + " " : ""}${esc(x.win.name || "Vainqueur")}</small></span><span class="badge">1er</span></a>`).join("")}</div>`;
+      <span class="t"><b>${flag(x.flag, nomPays(x.pays))} ${esc(nomC(x.nom))}</b><small>${x.win.flag ? flag(x.win.flag, x.win.nat || "") + " " : ""}${esc(nomAffiche(x.win.name || "Vainqueur"))}</small></span><span class="badge">1er</span></a>`).join("")}</div>`;
 }
 function surVisible(el, f) {
   if (!el) return;
@@ -4301,21 +4361,23 @@ const joursFermes = new Set();
 const TYPE_ETAPE = { itt: "CLM", ttt: "CLE" };
 function htmlJourCourse(e, m) {
   const id = e.r, av = !!m.av, href = av ? "" : hrefCourse(id, e.s || "");
-  const sous = [e.l, TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
-  const trajet = [e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, e.km ? `${String(e.km).replace(".", ",")} km` : ""].filter(Boolean).join(" · ");
-  const nomC = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(x.n) : plink(x.id, x.n)}`;
+  const lieux = e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, avec = e.st === "prevu" && !!lieux;   // à venir : « départ → arrivée · km · type »
+  const sous = [e.l, avec ? "" : TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
+  const trajet = [lieux, e.km ? `${String(e.km).replace(".", ",")} km` : "", avec ? TYPE_ETAPE[e.t] : ""].filter(Boolean).join(" · ");
+  const fiche = av ? (state.parcoursAv || new Map()).get(id) : "";
+  const nomJ = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(nomAffiche(x.n)) : plink(x.id, x.n)}`;
   const ligne = (lab, html) => `<div class="jl"><span class="jl-l">${lab}</span><span class="jl-v">${html}</span></div>`;
   const v = e.v, fr = e.fr, lg = e.lg;
   const corps = [
     trajet ? `<div class="jl-t">${esc(trajet)}</div>` : "",
-    e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" ? '<div class="jl-t">À venir</div>' : "",
-    v ? ligne("Vainqueur", `${nomC(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
+    e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" && !trajet ? '<div class="jl-t">À venir</div>' : "",
+    v ? ligne("Vainqueur", `${nomJ(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
     fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
-    lg ? ligne("Leader", nomC(lg)) : "",
-    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : "",
+    lg ? ligne("Leader", nomJ(lg)) : "",
+    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : fiche ? `<a class="jc-voir" href="${esc(fiche)}">Voir le parcours ›</a>` : "",
   ].join("");
   return `<details class="jc" data-jc="${esc(id)}" style="${catStyle(m.cat)}"${joursFermes.has(id) ? "" : " open"}>
-    <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(m.n || "")}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
+    <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(nomC(m.n || ""))}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
     <div class="jc-corps">${corps}</div></details>`;
 }
 /** Jour sans course : les prochaines courses et les derniers résultats, pour que l'accueil vive hors saison. */
@@ -4323,7 +4385,7 @@ async function htmlJourVide(recent, message) {
   const auj = aujourdhui();
   const L = (await courseAVenir()).filter(u => u.start_date >= auj).slice(0, 5);
   const venir = L.map(u => { const n = ecartJours(auj, u.start_date);
-    return `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}</span><span class="t"><b>${flag(u.flag, u.country)} ${esc(u.name)}</b><small>${esc(plage(u.start_date, u.end_date))}</small></span>${catBadge(u.category, u.uci_class)}</div>`; }).join("");
+    return `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}</span><span class="t"><b>${flag(u.flag, u.country)} ${esc(nomC(u.name))}</b><small>${esc(plage(u.start_date, u.end_date))}</small></span>${catBadge(u.category, u.uci_class)}</div>`; }).join("");
   const derniers = (state.index.latest || []).filter(x => x !== recent).slice(0, 5);
   return `<div class="vide">${esc(message || "Aucune course ce jour-là")}</div>
     ${L.length ? `<section class="blk"><div class="blk-h"><h2>Prochaines courses</h2><a href="${esc(hrefCourses({ saison: L[0]._y, vue: "avenir" }))}">Calendrier</a></div><div class="minis">${venir}</div></section>` : ""}
@@ -4343,6 +4405,9 @@ async function majJour() {
   try {
     const an = Number(jour.slice(0, 4)), J = await chargerJours(an);
     const L = (J && J.jours && J.jours[jour]) || [];
+    if (L.some(e => (J.courses[e.r] || {}).av)) {   // courses sans fiche : parcours publié d'après le calendrier à venir
+      state.parcoursAv = new Map((await courseAVenir()).filter(u => hrefAVenir(u.parcours)).map(u => [`av-${slugEquipe(u.name)}-${u.start_date}`, hrefAVenir(u.parcours)]));
+    }
     // jour d'une saison passée : sa fiche se lit directement dans les archives
     if (an < Math.min(...((state.saisons && state.saisons.available) || [state.current]))) L.forEach(e => noterChemin({ race_id: e.r, season: an }));
     const html = L.length ? L.map(e => htmlJourCourse(e, (J.courses || {})[e.r] || {})).join("") : await htmlJourVide(jour === auj ? state.jourRecent : null, an < 2009 ? "Pas de calendrier avant 2009" : "");
@@ -4468,6 +4533,7 @@ function htmlSources() {
     <p><b>Résultats et classement</b> : UCI (DataRide). <b>FDJ United Series</b> : LNC.</p>
     <p><b>Parcours, bonifications et récits des courses</b> : ASO, DirectVélo, Cyclingnews.</p>
     <p><b>Calendrier à venir</b> : LNC et <a href="https://fr.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipédia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>). <b>Palmarès historiques, équipes et fiches</b> : <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0).</p>
+    <p><b>Transferts et niveau des équipes</b> : CQ Ranking.</p>
     <p><b>Courses avant 2009</b> : ${esc(vieux.join(", "))}.</p>
     <p><b>Images</b> : maillots PCM Mod et WorldDB ; photos et logos Wikimedia Commons (auteur et licence sous l'image) ; drapeaux flagcdn.com et Wikimedia Commons.</p>
     <p><b>Méthode</b> : résumés rédigés et vérifiés par une IA (Gemini) ou, à défaut, générés à partir des données ; meilleur Français, écarts, statistiques et mouvements sont calculés d'après les résultats des courses suivies par ce site. Une donnée absente à la source n'est pas inventée.</p></details>`;
@@ -4481,14 +4547,14 @@ function filtrerEpreuves(r) {
     if (r.pays && e.pays !== r.pays) return false;
     if (q) { if (e._n === undefined) e._n = normIdx(e.n); if (!e._n.includes(q)) return false; }
     return true;
-  }).sort((a, b) => (a.n || "").localeCompare(b.n || "", "fr"));
+  }).sort((a, b) => (nomC(a.n) || "").localeCompare(nomC(b.n) || "", "fr"));
 }
 function rowEpreuve(e) {
   const cat = catEpreuve(e), s = e.s || [], ys = s.length ? (s[0] === s[1] ? String(s[0]) : `${s[0]}–${s[1]}`) : "";
   const sm = [e.type && TYPES_EPREUVE[e.type] ? TYPES_EPREUVE[e.type] : "", ys, nomPays(e.pays)].filter(Boolean).join(" · ");
   const cs = catStyle(cat);
   return `<a class="crow${cat ? " crow-cat" : ""}${e.pays === "FRA" ? " fr" : ""}"${cs ? ` style="${cs}"` : ""} href="${esc(hrefEpreuve(e.k))}">${flag(e.f, nomPays(e.pays))}
-    <div><div class="nm">${esc(e.n)}${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
+    <div><div class="nm">${esc(nomC(e.n))}${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
     <div class="rt"><b>${esc(e.ed)}</b>édition${e.ed > 1 ? "s" : ""}</div></a>`;
 }
 function majBoutonPlus(box, reste, action, pas) {
@@ -4544,7 +4610,7 @@ async function pageEpreuves(r, tok) {
 /* ================== équipes : liste des équipes-saisons (chaque ligne ouvre l'article de l'équipe) ================== */
 function filtrerEquipes(r, y) {
   const q = normIdx(r.q);
-  const L = (state.eqIdx || []).filter(e => e.season === y && (r.cat === "all" || (r.cat === "Sélection" ? e.nationale : e.cat === r.cat)) && (!q || normIdx(e.name).includes(q) || normIdx(nomEquipeAff(e.name, e)).includes(q)));
+  const L = (state.eqIdx || []).filter(e => e.season === y && (r.cat === "all" || (r.cat === "Sélection" ? e.nationale : niveauSaison(e) === r.cat)) && (!q || normIdx(e.name).includes(q) || normIdx(nomEquipeAff(e.name, e)).includes(q)));
   if (r.tri === "vic") return L.sort((a, b) => (b.wins || 0) - (a.wins || 0) || nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
   if (r.tri === "cou") return L.sort((a, b) => (b.riders || 0) - (a.riders || 0) || nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
   return L.sort((a, b) => nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
@@ -4563,7 +4629,7 @@ function rowEquipe(e) {
   const sous = e.pays ? `${drapeauIso3(e.pays)}<span>${esc(nomPays(e.pays))}</span>` : "";
   const vic = e.wins > 0 ? `<b>${esc(e.wins)} vic.</b>` : "";
   return `<a class="crow eq-row" href="${esc(hrefEquipeSaison(e.id, e.season, e.lignee))}">${visuelEquipeListe(e)}
-    <div><div class="nm">${esc(nomEquipeAff(e.name, e))}${e.cat ? ` <span class="badge cat-${esc(e.cat)}">${esc(e.cat)}</span>` : ""}${e.nationale ? ' <span class="badge fr">Sélection nationale</span>' : ""}</div>
+    <div><div class="nm">${esc(nomEquipeAff(e.name, e))}${niveauSaison(e) ? ` <span class="badge cat-${esc(niveauSaison(e))}">${esc(niveauSaison(e))}</span>` : ""}${e.nationale ? ' <span class="badge fr">Sélection nationale</span>' : ""}</div>
       ${sous ? `<div class="sm">${sous}</div>` : ""}</div>
     <div class="rt">${vic}${esc(e.riders || 0)} coureur${(e.riders || 0) > 1 ? "s" : ""}</div></a>`;
 }
@@ -4578,7 +4644,11 @@ function majListeEquipes() {
     const lg = !e.cat && e.lignee && state.lgIdx ? state.lgIdx[e.lignee] : null, cats = e.cat ? [e.cat] : (lg && lg.cats) || [];
     return cats.length && cats.every(c => c === "WT" || c === "Pro") ? "WTPro" : e.cat === "Cont" ? "Cont" : "";
   };
-  const G = NIVEAUX_LISTE.map(([k, lab]) => [lab, L.filter(e => niveau(e) === k)]).filter(([, l]) => l.length);
+  // niveau publié pour la saison : groupes réels ; saison sans ce champ : repli ci-dessus
+  const reels = (state.eqIdx || []).some(e => e.season === r.saison && e.niveau);
+  const listes = reels ? [["WT", "WorldTeams"], ["Pro", "ProTeams"], ["Cont", "Continentales"], ["Sélection", "Sélections nationales"], ["", "Autres équipes"]] : NIVEAUX_LISTE;
+  const groupe = reels ? e => (e.nationale ? "Sélection" : niveauSaison(e)) : niveau;
+  const G = listes.map(([k, lab]) => [lab, L.filter(e => groupe(e) === k)]).filter(([, l]) => l.length);
   const cherche = !!r.q.trim() || r.cat !== "all";   // recherche ou filtre : les groupes qui ont un résultat s'ouvrent
   box.innerHTML = G.length ? G.map(([lab, l], i) => htmlGroupe(lab, `${l.length} équipe${l.length > 1 ? "s" : ""}`, `<div class="crows">${l.map(rowEquipe).join("")}</div>`, cherche || i === 0)).join("")
     : '<div class="empty card">Aucune équipe trouvée.</div>';
@@ -4595,14 +4665,18 @@ async function pageEquipes(r, tok) {
   catch (e) { if (tok === state.routeTok) main.innerHTML = `<div class="pg">${enteteListe("Équipes")}${messageErreur(`Liste indisponible.`, "retry")}</div>`; return; }
   if (tok !== state.routeTok) return;
   if (!E || !E.length) { main.innerHTML = `<div class="pg">${enteteListe("Équipes")}<div class="vide">${esc(MSG_INDEX)}</div></div>`; finPage(tok); return; }
+  const T = await chargerTransferts();
+  if (tok !== state.routeTok) return;
+  const sousNav = T ? htmlSousNav([{ l: "Équipes", href: "#equipes", on: r.vue !== "transferts" }, { l: `Transferts ${T.saison}`, href: "#equipes?vue=transferts", on: r.vue === "transferts" }]) : "";
+  if (T && r.vue === "transferts") { await pageTransferts(T, tok, `${enteteListe("Équipes")}${sousNav}`); return; }
   const ys = [...new Set(E.map(e => e.season))].sort((a, b) => b - a);
   const y = ys.includes(r.saison) ? r.saison : ys.includes(state.current) ? state.current : ys[0];
   const r2 = { ...r, saison: y };
   state.route = r2;
   titre(`Équipes ${y}`);
   state.limitListe = 100;
-  const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && e.cat === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
-  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${slotFavoris("equipes")}
+  const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && niveauSaison(e) === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
+  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${sousNav}${slotFavoris("equipes")}
     <div class="tools"><div class="two">${selectHref("eq-saison", "Saison", ys.map(s => [hrefEquipes({ ...r2, saison: s, cat: "all" }), String(s), s === y]))}
       ${selectHref("eq-tri", "Tri", [["nom", "Nom"], ["vic", "Victoires"], ["cou", "Coureurs"]].map(([k, l]) => [hrefEquipes({ ...r2, tri: k }), `Tri : ${l}`, r2.tri === k]))}</div>
       <input class="search" id="eq-q" type="search" placeholder="Rechercher une équipe" aria-label="Rechercher une équipe" value="${esc(r.q)}" autocomplete="off">
@@ -4610,6 +4684,109 @@ async function pageEquipes(r, tok) {
     <div class="count-line" id="eq-count"></div><div id="eq-list"></div></div>`;
   majListeEquipes();
   finPage(tok);
+}
+
+/* ================== transferts de la saison suivante (data/transferts-<saison>.json, CQ Ranking) ================== */
+/** Niveau d'une équipe-saison : celui publié pour la saison, sinon la catégorie de l'index. */
+function niveauSaison(e) { return ["WT", "Pro", "Cont"].includes(e.niveau) ? e.niveau : e.cat || ""; }
+/** Fichier de la saison suivante, sinon de la saison en cours (transferts d'intersaison encore utiles) ; null si aucun n'est publié. */
+async function chargerTransferts() {
+  for (const y of [state.current + 1, state.current]) {
+    try { const T = await charger(`transferts-${y}.json`); if (T && T.transferts) return T; } catch (e) { /* 404 ou panne : essayer le suivant */ }
+  }
+  return null;
+}
+/** « BREUILLARD Nicolas » -> « Nicolas Breuillard » (nom en capitales puis prénom) ; forme non reconnue : casse seule. */
+function nomCQ(nom) {
+  const m = String(nom || "").trim().split(/\s+/);
+  let i = 0;
+  while (i < m.length && !/\p{Ll}/u.test(m[i].replace(/^Mc/, ""))) i++;
+  return i === 0 || i === m.length ? casseNom(nom) : `${m.slice(i).join(" ")} ${casseNom(m.slice(0, i).join(" "))}`;
+}
+const CATEGORIE_CQ = { "Junior": "Junior", "Elite-2": "Élite 2" };
+const slugsCote = c => (c ? [c.nom, c.nom_avant].filter(Boolean).map(slugEquipe) : []);
+function hrefTransferts(o) {
+  return `#equipes${qs({ vue: "transferts", n: o.niveau === "WT" ? "" : o.niveau, fav: o.fav ? "1" : "", fr: o.fr ? "1" : "", eq: o.eq })}`;
+}
+async function pageTransferts(T, tok, tete) {
+  const main = document.getElementById("main"), an = T.saison - 1;
+  titre(`Transferts ${T.saison}`);
+  const [M] = await Promise.all([mapCoureursIdx().catch(() => null), chargerEquipesSaison(an).catch(() => null)]);
+  if (tok !== state.routeTok) return;
+  state.tr = { T, M }; state.tout.tr = false;
+  const r = state.route, libre = r.fav || r.eq;   // favoris ou équipe choisie : tous les niveaux
+  const equipes = [...new Set(T.transferts.flatMap(t => [t.de, t.vers].map(c => c && c.nom)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  main.innerHTML = `<div class="pg">${tete}<div class="tools">
+      <div class="chips">${[["WT", "WorldTeams"], ["Pro", "ProTeams"], ["Cont", "Continentales"], ["all", "Toutes"]].map(([k, l]) => chipHref(hrefTransferts({ ...r, niveau: k, fav: false, eq: "" }), l, !libre && r.niveau === k)).join("")}</div>
+      <div class="chips">${chipHref(hrefTransferts({ ...r, fav: !r.fav, eq: "" }), "Mes favoris", r.fav)}${chipHref(hrefTransferts({ ...r, fr: !r.fr }), "Français", r.fr)}</div>
+      ${selectHref("tr-eq", "Équipe", [[hrefTransferts({ ...r, eq: "" }), "Toutes les équipes", !r.eq]].concat(equipes.map(n => [hrefTransferts({ ...r, eq: n, fav: false }), n, r.eq === n])))}</div>
+    <div id="tr-liste"></div></div>`;
+  await chargerMaillots().catch(() => null);
+  if (tok !== state.routeTok) return;
+  majTransferts();
+  finPage(tok);
+}
+function majTransferts() {
+  const box = document.getElementById("tr-liste"), r = state.route;
+  if (!box || !state.tr) return;
+  const { T, M } = state.tr, an = T.saison - 1;
+  const favR = new Set(((favoris("coureurs") && favoris("coureurs").liste()) || []).map(x => x.id));
+  const favE = new Set(((favoris("equipes") && favoris("equipes").liste()) || []).map(x => slugEquipe(x.n || "")));
+  const fiche = c => (M && c.rider_id ? M.get(c.rider_id) : null);
+  const nomDe_ = c => (fiche(c) || {}).n || nomCQ(c.nom);
+  const slug = r.eq ? slugEquipe(r.eq) : "";
+  const gardes = T.transferts.filter(t => {
+    const cotes = [...slugsCote(t.de), ...slugsCote(t.vers)];
+    if (r.fr && (t.coureur.nat || "") !== "FRA") return false;
+    if (r.eq) return cotes.includes(slug);
+    if (r.fav) return favR.has(t.coureur.rider_id) || cotes.some(x => favE.has(x));
+    return r.niveau === "all" || [t.de, t.vers].some(c => c && c.niveau === r.niveau);
+  }).sort((a, b) => a.coureur.nom.localeCompare(b.coureur.nom, "fr") || (a.date || "9").localeCompare(b.date || "9"));
+  const cote = (c, saison) => {
+    if (!c) return "—";
+    if (!c.nom) return esc(CATEGORIE_CQ[c.categorie] || "—");
+    const q = equipeDeLibelle(c.nom, an) || (c.nom_avant ? equipeDeLibelle(c.nom_avant, an) : null);   // même nom que dans nos données : fiche prouvée
+    const nom = q ? `<a class="tlink" href="${esc(hrefEquipeSaison(q.id, an, q.e.lignee))}">${esc(c.nom)}</a>` : esc(c.nom);
+    return `<span class="tr-eq">${slotMaillot(c.nom, saison)}${nom}</span>`;
+  };
+  const ligne = t => {
+    const c = t.coureur, f = fiche(c);
+    const quand = t.date ? `${t.date_type === "jusqu_au" ? "jusqu'au" : "depuis le"} ${dateCourte(t.date)} ${String(t.date).slice(0, 4)}` : "";
+    return `<div class="crow tr-row${c.nat === "FRA" ? " fr" : ""}">${drapeauIso3(c.nat)}<div><div class="nm">${f ? plink(c.rider_id, f.n) : esc(nomDe_(c))}</div>
+      <div class="tr-mv">${cote(t.de, an)}${t.type === "retraite" ? "" : `<span aria-label="vers">→</span>${cote(t.vers, t.en_saison ? an : T.saison)}`}</div>${quand ? `<div class="tr-date">${esc(quand)}</div>` : ""}</div></div>`;
+  };
+  const mouvements = gardes.filter(t => t.type !== "retraite"), retraites = gardes.filter(t => t.type === "retraite");
+  const vis = state.tout.tr ? mouvements : mouvements.slice(0, 50);
+  const arrets = (T.equipes_arretees || []).filter(n => !r.eq || slugEquipe(n) === slug);
+  box.innerHTML = `<div class="count-line">${num(mouvements.length)} mouvement${mouvements.length > 1 ? "s" : ""}</div>
+    ${vis.length ? `<div class="crows">${vis.map(ligne).join("")}</div>` : '<div class="empty card">Aucun mouvement.</div>'}
+    ${mouvements.length > 50 ? `<button class="more" data-action="tout" data-grp="tr">${state.tout.tr ? "Voir moins" : `Voir plus (${num(mouvements.length - 50)})`}</button>` : ""}
+    ${retraites.length ? htmlGroupe("Retraites", String(retraites.length), `<div class="crows">${retraites.map(ligne).join("")}</div>`, false, "retraites") : ""}
+    ${arrets.length && !r.fr && !r.fav ? htmlGroupe("Équipes qui arrêtent", String(arrets.length), `<ul class="arrets">${arrets.map(n => `<li>${slotMaillot(n, an)}${lienEquipe(n, an)}</li>`).join("")}</ul>`, false, "arrets-g") : ""}`;
+  majMaillotsAccueil();
+}
+/** Arrivées et départs de la saison suivante d'une équipe de la saison en cours, si son nom désigne UNE seule équipe de la liste ; null sinon. */
+async function mouvementsSuivants(eq) {
+  const T = await chargerTransferts();
+  if (!T) return null;
+  const S = eq.saisons[T.saison - 1];
+  if (!S) return null;
+  const s = slugEquipe(S.libelle || eq.nom), noms = new Set();
+  T.transferts.forEach(t => [t.de, t.vers].forEach(c => { if (c && c.nom && slugsCote(c).includes(s)) noms.add(c.nom); }));
+  if (noms.size !== 1) return null;
+  const nom = [...noms][0], M = await mapCoureursIdx().catch(() => null);
+  const des = k => T.transferts.filter(t => !t.en_saison && t[k] && t[k].nom === nom && !(t.de && t.vers && t.de.nom === nom && t.vers.nom === nom));
+  const A = des("vers"), D = des("de");
+  return A.length || D.length ? { saison: T.saison, A, D, M } : null;
+}
+function htmlMouvementsSuivants(X) {
+  const liste = (L, autre) => L.length ? `<ul>${L.map(t => {
+    const c = t.coureur, f = X.M && c.rider_id ? X.M.get(c.rider_id) : null, a = t[autre];
+    const ou = t.type === "retraite" ? "retraite" : a ? a.nom || CATEGORIE_CQ[a.categorie] || "" : "";
+    return `<li>${drapeauIso3(c.nat)}<span class="mv-n">${f ? plink(c.rider_id, f.n) : esc(nomCQ(c.nom))}${ou ? `<small class="dim">${esc(ou)}</small>` : ""}</span></li>`;
+  }).join("")}</ul>` : '<div class="none">Aucun</div>';
+  return `<details class="mv-an" data-mv="${esc(X.saison)}" open><summary><span>${esc(X.saison)}</span></summary><div class="mv-body"><div class="mv-grid">
+    <div class="mv-col in"><h3>Arrivées · ${X.A.length}</h3>${liste(X.A, "de")}</div><div class="mv-col out"><h3>Départs · ${X.D.length}</h3>${liste(X.D, "vers")}</div></div></div></details>`;
 }
 
 /* ================== coureurs : annuaire et Français ================== */
@@ -4644,7 +4821,7 @@ function rowCoureur(c, tri) {
   const b = tri === "uci" && c.uci != null ? `UCI ${c.uci}` : c.v ? `${c.v} vic.` : "";
   const eq = c.eq ? (c.eqid ? `<a class="tlink" href="${esc(`#equipe/${c.eqid}`)}">${esc(c.eq)}</a>` : esc(c.eq)) : "";
   return `<div class="crow lk${c.fr ? " fr" : ""}">${flag(c.f, nomPays(c.nat))}
-    <div><a class="nm stretch" href="${esc(hrefCoureur(c.id, null))}">${esc(c.n)}</a><div class="sm">${eq}</div></div><div class="rt">${b ? `<b>${esc(b)}</b>` : ""}${esc(ys)}</div></div>`;
+    <div><a class="nm stretch" href="${esc(hrefCoureur(c.id, null))}">${esc(nomAffiche(c.n))}</a><div class="sm">${eq}</div></div><div class="rt">${b ? `<b>${esc(b)}</b>` : ""}${esc(ys)}</div></div>`;
 }
 function majListeCoureurs(depuis) {
   const box = document.getElementById("co-list"); if (!box) return;
@@ -4659,6 +4836,7 @@ function majListeCoureurs(depuis) {
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(c => rowCoureur(c, r.tri)).join("")}</div>` : '<div class="empty card">Aucun coureur trouvé.</div>') + pagePlus(L.length - vis.length, "co-more", 100);
   }
   cacherFavoris(!!(r.q || r.nat || r.eq));
+  majFil();
   document.getElementById("co-count").textContent = `${num(L.length)} coureur${L.length > 1 ? "s" : ""}`;
 }
 async function pageCoureurs(r, tok) {
@@ -4701,9 +4879,41 @@ async function pageCoureurs(r, tok) {
           ${selectHref("co-tri", "Tri", [["pert", "Pertinence"], ["nom", "Nom"], ["vic", "Victoires"], ["uci", "Meilleur rang UCI"]].map(([k, l]) => [hrefCoureurs({ ...r, tri: k }), `Tri : ${l}`, r.tri === k]))}</div>
         <input class="search" id="co-eq" type="search" placeholder="Équipe (dernière saison connue)" aria-label="Filtrer par équipe" value="${esc(r.eq)}" autocomplete="off">
       </div></details></div>
-    <div class="count-line" id="co-count"></div><div id="co-list"></div></div>`;
+    <div id="co-fil"></div><div class="count-line" id="co-count"></div><div id="co-list"></div></div>`;
   majListeCoureurs();
   finPage(tok);
+  state.tout["fil-fr"] = state.tout["fil-forme"] = state.tout["fil-saison"] = false;
+  const [F] = await Promise.all([charger("fil_coureurs.json").catch(() => null), chargerMaillots().catch(() => null)]);
+  if (tok !== state.routeTok) return;
+  state.fil = F;
+  majFil();
+}
+/** « Les Français », « En forme », « Saison » (data/fil_coureurs.json) : mêmes blocs et même ordre que la page Joueurs du football ; cachés pendant une recherche. */
+function majFil() {
+  const box = document.getElementById("co-fil"), F = state.fil, r = state.route;
+  if (!box || !r) return;
+  if (!F || r.q || r.nat || r.eq || r.act) { box.innerHTML = ""; return; }
+  const fr = F.francais || {}, forme = F.forme || {}, saison = F.saison || {};
+  const bloc = (cle, titreB, lignes) => {
+    if (!lignes.length) return "";
+    const vis = state.tout[cle] ? lignes : lignes.slice(0, 10);
+    return `<section data-fil="${cle}"><h2 class="h-sec">${esc(titreB)}</h2><div class="crows">${vis.join("")}</div>${htmlVoirPlus(cle, lignes.length)}</section>`;
+  };
+  const CLASSEMENT = { gc: "Général", points: "Points", mountain: "Montagne", youth: "Jeunes" };
+  const ligne = (c, droite, sous) => `<div class="crow fil-l${c.fr ? " fr" : ""}">${flag(c.flag, c.nat || "")}
+    <div><div class="nm">${plink(c.rider_id, c.nom)}</div>${c.equipe ? `<div class="sm"><span class="fil-eq">${slotMaillot(c.equipe, saison.saison)}${esc(nomAffiche(c.equipe))}</span></div>` : ""}${sous || ""}</div><div class="rt">${droite}</div></div>`;
+  const resultat = x => {
+    const etape = x.classement === "stage" && x.etape != null ? x.etape : "";
+    const cible = x.classement !== "stage" ? "F" : etape;
+    const lib = etape !== "" ? `Étape ${etape}` : CLASSEMENT[x.classement] || "";
+    return `<a class="fil-res" href="${esc(hrefCourse(x.course_id, cible))}" data-open="${esc(x.course_id)}" data-stage="${esc(cible)}" data-vsub="${esc(x.classement)}"><b>${esc(rang(x.rang))}</b> ${esc([nomC(x.course), lib, dateCourte(x.date)].filter(Boolean).join(" · "))}</a>`;
+  };
+  box.innerHTML = `<div class="fil">${
+    bloc("fil-fr", `Les Français · ${fr.hors_saison ? plage(fr.du, fr.au) : "7 derniers jours"}`, (fr.coureurs || []).map(c => ligne(c, "", (c.resultats || []).map(resultat).join(""))))
+    + bloc("fil-forme", "En forme · 30 jours", (forme.coureurs || []).map(c => ligne(c, `<b>${esc(num(c.points))}</b>pts`)))
+    + bloc("fil-saison", `Saison ${saison.saison || ""}`, (saison.coureurs || []).map(c => ligne(c, `<b>${esc(c.victoires)} vic.</b>${c.podiums != null ? `${esc(c.podiums)} podiums` : ""}`)))
+  }</div>`;
+  majMaillotsAccueil();
 }
 
 /* ================== classements : UCI (actuel, fin de saison, instantanés) et FDJ United Series ================== */
@@ -4834,6 +5044,8 @@ document.addEventListener("click", e => {
   else if (a === "tout") {
     const k = t.dataset.grp; state.tout[k] = !state.tout[k];
     if (k === "uci") majContenuCoureur();
+    else if (k.startsWith("fil-")) majFil();
+    else if (k === "tr") majTransferts();
     else { cible().querySelector(".fr-vue").innerHTML = renderFrancais(); }
   }
   else if (a === "retry") { routeur({ garder: true }); }
@@ -5064,6 +5276,67 @@ signature().then(s => { signatureDepart = s; });
 
 brancherMenu();
 init();
+
+// ===== APPLI ANDROID : début =====
+// Pont vers l'appli Android (Capacitor, dossier android-app/ ; docs/application_android.md). SEULEMENT dans l'appli : hors de celle-ci (navigateur,
+// `window.Capacitor` absent ou non natif) ce bloc ne fait rien. Il recopie vers le plugin natif `Reglages` (SharedPreferences) tout ce que la page garde
+// dans localStorage (favoris des compétitions / équipes / joueurs, filtres, sections ouvertes…) pour que les parties natives (widgets, notifications)
+// le lisent sans passer par le WebView. Valeurs = chaînes telles que la page les écrit (JSON) ; une clé supprimée est envoyée avec `valeur: null`.
+// Le comportement de la page ne change pas : on enveloppe `Storage.prototype.setItem / removeItem / clear` de localStorage et on appelle l'original d'abord.
+(() => {
+  let pont = null;
+  try {
+    const C = window.Capacitor;
+    if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) pont = (C.Plugins && C.Plugins.Reglages) || null;
+  } catch (e) { pont = null; }
+  if (!pont || typeof pont.enregistrer !== 'function') return;
+  let ls = null;
+  try { ls = window.localStorage; } catch (e) { return; }
+  if (!ls) return;
+  const TAILLE_MAX = 200000;          // un réglage plus gros n'est pas un réglage : ignoré
+  const envoye = new Map();           // clé -> dernière valeur envoyée (pas de doublon d'appel)
+  const envoyer = (cle, valeur) => {
+    try {
+      if (envoye.has(cle) && envoye.get(cle) === valeur) return;
+      if (valeur != null && String(valeur).length > TAILLE_MAX) return;
+      envoye.set(cle, valeur);
+      const p = pont.enregistrer({ cle: String(cle), valeur: valeur == null ? null : String(valeur) });
+      if (p && typeof p.catch === 'function') p.catch(() => { envoye.delete(cle); });
+    } catch (e) { /* pont indisponible : la page continue normalement */ }
+  };
+  const copierTout = () => {
+    try { for (let i = 0; i < ls.length; i++) { const k = ls.key(i); envoyer(k, ls.getItem(k)); } } catch (e) { /* stockage indisponible */ }
+  };
+  const proto = Object.getPrototypeOf(ls);
+  const setO = proto.setItem, remO = proto.removeItem, clrO = proto.clear;
+  proto.setItem = function (k, v) {
+    const r = setO.apply(this, arguments);
+    if (this === ls) { try { envoyer(k, ls.getItem(k)); } catch (e) { /* ignoré */ } }
+    return r;
+  };
+  proto.removeItem = function (k) {
+    const r = remO.apply(this, arguments);
+    if (this === ls) envoyer(k, null);
+    return r;
+  };
+  proto.clear = function () {
+    let cles = [];
+    if (this === ls) { try { for (let i = 0; i < ls.length; i++) cles.push(ls.key(i)); } catch (e) { cles = []; } }
+    const r = clrO.apply(this, arguments);
+    cles.forEach(k => envoyer(k, null));
+    return r;
+  };
+  window.addEventListener('storage', e => { if (e.storageArea === ls && e.key != null) envoyer(e.key, e.newValue); });  // autre onglet / fenêtre
+  copierTout();   // état déjà présent au lancement de l'appli
+})();
+// Liens de notification / de widget : la page se déclare prête à l'appli (après son premier affichage) et applique le lien posé avant, sans rechargement
+(() => {
+  let notifs = null;
+  try { const C = window.Capacitor; if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) notifs = (C.Plugins && C.Plugins.Notifs) || null; } catch (e) { notifs = null; }
+  if (!notifs || typeof notifs.lienEnAttente !== 'function') return;
+  Promise.resolve(window.pageInit).catch(() => {}).then(() => notifs.lienEnAttente()).then(r => { if (r && r.lien) return window.ouvrirLien(r.lien); }).catch(() => {});
+})();
+// ===== APPLI ANDROID : fin =====
 </script>
 </body>
 </html>

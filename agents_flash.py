@@ -27,6 +27,7 @@ import urllib.request
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
+import netutil
 import uci
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -643,7 +644,7 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     """Résumé narratif déterministe (3 à 5 phrases) construit uniquement avec les classements."""
     annulee = _stage_of(race, stage_index)
     if annulee and annulee.get("cancelled"):
-        nom = race.get("name") or "la course"
+        nom = netutil.nom_affiche(race.get("name") or "la course", course=True)
         if race.get("race_type") == "one_day" or annulee.get("number") is None:
             return f"{nom} : course annulée."
         return f"{nom}, {_lc_first(_stage_label(annulee))} : étape annulée."
@@ -652,7 +653,7 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
         return ""
     stage, w, ranked = f["stage"], f["winner"], f["ranked"]
     one_day = f["one_day"]
-    race_name = race.get("name") or "la course"
+    race_name = netutil.nom_affiche(race.get("name") or "la course", course=True)
     sentences: List[str] = []
 
     # 1. victoire
@@ -784,7 +785,7 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     if out_bits:
         txt = " ; ".join(out_bits)
         sentences.append(txt[0].upper() + txt[1:] + ".")
-    return " ".join(sentences)
+    return netutil.nom_affiche(" ".join(sentences))
 
 
 # ==============================================================================

@@ -748,6 +748,9 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
         soeurs = _soeurs_renommees_saison(equipes)
         SOEURS_PAR_AN[an] = soeurs
         _heriter_lignees_renommees(an, equipes, LIGNEE_DE, LIGNEES_EQ, EQ_INDEX, soeurs=soeurs, eq_index_by_id=EQ_INDEX_BY_ID)
+        for tid, sr in soeurs.items():               # même effectif sous un autre nom la même saison (Ineos Grenadiers -> Netcompany Ineos 2026) : même niveau
+            if not equipes[tid].get("niveau") and equipes[sr].get("niveau") and not equipes[tid].get("nationale"):
+                equipes[tid]["niveau"] = EQ_INDEX_BY_ID[tid]["niveau"] = equipes[sr]["niveau"]
         equipes_total += len(equipes)
         EQ_PAR_AN[an] = equipes
         equipes_ecrites.add(f"{an}.json")

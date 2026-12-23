@@ -32,12 +32,17 @@ NIVEAUX = {"WTT": "WT", "PRO": "WT", "PROT": "Pro", "PCT": "Pro", "CONT": "Cont"
 CATEGORIES = ("Junior", "Elite-2")
 
 
+# Coquille avérée de la source (vérifiée : même équipe, même code DCT) : CQ écrit « Decathlon - CMA CMG Team » pour CMA CGM
+COQUILLES = {"cma cmg": "cma cgm"}
 VIDES = {"team", "pro", "cycling", "procycling", "professional", "the", "p", "b", "pb", "presented", "by"}
 
 
 def _cles_equipe(nom: str) -> List[str]:
     """Nom normalisé puis, à défaut, les mêmes mots collés sans les mots génériques (« Quick-Step » = « Quickstep ») : jamais flou."""
-    mots = netutil.normalize(nom).split()
+    nom = netutil.normalize(nom)
+    for faux, juste in COQUILLES.items():
+        nom = nom.replace(faux, juste)
+    mots = nom.split()
     return [" ".join(mots), "".join(m for m in mots if m not in VIDES)]
 
 
