@@ -1,5 +1,5 @@
 {
- "_lisez_moi": "Table manuelle : ce que DataRide ne dit pas (prologue numéroté « Stage 1 », contre-la-montre typé « IRR »). Clé = identifiant de course puis date de l'étape. Jamais déduit d'un temps : chaque entrée cite sa source.",
+ "_lisez_moi": "Table manuelle : ce que DataRide ne dit pas (prologue numéroté « Stage 1 », contre-la-montre typé « IRR », équipe non nommée d'un chrono par équipes : `equipes` = {rang: libellé UCI de la saison}). Clé = identifiant de course puis date de l'étape. Jamais déduit d'un temps : chaque entrée cite sa source.",
  "uci-77988": {
   "2026-10-13": {"prologue": true, "type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_Holland (prologue de 3,1 km)", "verifie_le": "2026-12-23"},
   "2026-10-15": {"type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_Holland (contre-la-montre de 13,6 km)", "verifie_le": "2026-12-23"}
@@ -9,5 +9,11 @@
  },
  "uci-76378": {
   "2026-04-06": {"type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_the_Basque_Country (étape 1, 13,8 km contre-la-montre)", "verifie_le": "2026-12-23"}
+ },
+ "uci-45580": {
+  "2012-09-16": {"equipes": {"1": "Omega Pharma-Quickstep", "2": "BMC Racing Team", "3": "ORICA GreenEDGE"}, "source": "https://en.wikipedia.org/wiki/2012_UCI_Road_World_Championships_%E2%80%93_Men%27s_team_time_trial", "verifie_le": "2026-12-23"}
+ },
+ "uci-45581": {
+  "2013-09-22": {"equipes": {"1": "Omega Pharma - Quick-Step Cycling Team", "2": "ORICA GreenEDGE", "3": "SKY Procycling"}, "source": "https://en.wikipedia.org/wiki/2013_UCI_Road_World_Championships_%E2%80%93_Men%27s_team_time_trial", "verifie_le": "2026-12-23"}
  }
 }

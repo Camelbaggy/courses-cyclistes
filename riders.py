@@ -26,6 +26,7 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 import netutil
+import uci
 
 FINAUX = (("gc", "Général final"), ("points", "Classement par points final"),
           ("mountain", "Classement de la montagne final"), ("youth", "Classement des jeunes final"))
@@ -46,6 +47,9 @@ def _age(naissance: Optional[str], ref: datetime.date) -> Optional[int]:
 def _nom_cle(nom: str) -> Tuple[str, ...]:
     """Nom normalisé, jetons triés : « NOM Prénom » et « Prénom Nom » donnent la même clé."""
     return tuple(sorted(netutil.normalize(nom).split()))
+
+
+REGLE = 1       # version des règles de calcul de riders-<année>.json (1 : un chrono par équipes n'est pas individuel)
 
 
 def _etapes(race: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -119,7 +123,7 @@ def _agreger(races: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
                 f["_courses"].add(race.get("id"))
                 if st in STATUTS_ABANDON:
                     f["stats"]["dnf"] += 1
-                if st is None and rk is not None and rk <= 10:
+                if st is None and rk is not None and rk <= 10 and not uci.est_ttt(s):
                     f["stats"]["top10"] += 1
                     f["stats"]["podiums"] += rk <= 3
                     f["stats"]["wins"] += rk == 1
@@ -208,7 +212,7 @@ def _meilleurs(races: List[Dict[str, Any]], fiches: Dict[str, Dict[str, Any]], n
             numero = s.get("number")
             label = "Course" if numero is None else (s.get("name") or f"Étape {numero}")
             date = s.get("date") or race.get("start_date") or ""
-            for r in _classement_course(race, s):
+            for r in [] if uci.est_ttt(s) else _classement_course(race, s):
                 ajouter(r.get("rider_id"), r, _resultat(race, date, numero, label, "stage", r.get("rank")))
         fin = _classements_finaux(race)
         date_fin = (_etapes(race)[-1].get("date") if race.get("stages") else None) or race.get("end_date") or ""
@@ -243,7 +247,7 @@ def build_riders(races: List[Dict[str, Any]], ranking: Optional[Dict[str, Any]],
         f["stats"] = {k: v for k, v in f["stats"].items() if v}      # statistique absente = 0
     saisons = [r["season"] for r in races if r.get("season")]
     out = {"season": season if season is not None else (max(set(saisons), key=saisons.count) if saisons else now.year),   # saison la plus représentée
-           "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "regle": REGLE,
            "ranking": ({"name": ranking.get("name"), "date": ranking.get("date"), "source": ranking.get("source")}
                        if ranking and ranking.get("rows") else None),
            "races": courses, "riders": riders}

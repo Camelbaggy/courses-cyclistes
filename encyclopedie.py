@@ -217,6 +217,12 @@ def _dk(race: Dict[str, Any]) -> Tuple[str, str]:
     return (race.get("start_date") or "", race.get("id") or "")
 
 
+def _etape_ttt_course(race: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """L'étape unique d'une course d'un jour disputée en contre-la-montre par équipes (sinon None)."""
+    et = riders._etapes(race)
+    return et[-1] if et and race.get("race_type") != "stage_race" and uci.est_ttt(et[-1]) else None
+
+
 def _classement_podium(race: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Lignes classées (rang 1..3, sans statut) du classement qui désigne le vainqueur d'une édition : général final
     d'une course par étapes terminée, classement de la course pour un jour. Rien d'autre (pas de classement annexe)."""
@@ -471,10 +477,29 @@ def _traiter_course(S: _Saison, race: Dict[str, Any], alias_courses: Dict[str, s
                 eq["victoires"].append(_sans_vide({"date": x["date"], "race_id": race.get("id"), "course": cle,
                                                    "label": x["label"], "classification": x["classification"],
                                                    "rider_id": rid}))
+    # victoires d'équipe des chronos par équipes (aucun coureur ne les porte à son nom)
+    for et in riders._etapes(race):
+        if not uci.est_ttt(et):
+            continue
+        equipe = uci.vainqueur_ttt(riders._classement_course(race, et), refs)
+        eq = S.equipe(equipe["name"]) if equipe else None
+        if eq is None:
+            continue
+        numero = et.get("number")
+        eq["ttt"] = eq.get("ttt", 0) + 1
+        eq["victoires"].append(_sans_vide({
+            "date": et.get("date") or race.get("start_date") or "", "race_id": race.get("id"), "course": cle,
+            "label": "Course" if numero is None else (et.get("name") or f"Étape {numero}"), "classification": "stage"}))
     if not fini:
         return
     # édition : podium + meilleur Français
-    podium = [_ref_podium(refs, r["rider_id"], r["rank"]) for r in _classement_podium(race) if r.get("rider_id")]
+    course_ttt = _etape_ttt_course(race)
+    if course_ttt is not None:
+        podium = [_sans_vide({"rank": p["rank"], "name": p["equipe"]["name"], "equipe": True,
+                              "nat": p["equipe"].get("nationality"), "flag": p["equipe"].get("flag")})
+                  for p in uci.podium_ttt(riders._classement_course(race, course_ttt), refs, FINAUX_PODIUM) if p["equipe"]]
+    else:
+        podium = [_ref_podium(refs, r["rider_id"], r["rank"]) for r in _classement_podium(race) if r.get("rider_id")]
     bf = race.get("best_french") or {}
     best = None
     if bf.get("rider"):
@@ -668,8 +693,8 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
                                                   "flag": S.coureurs[brut_de.get(cid, cid)].get("flag")}),
                   "jours": v[0], "wins": v[1]} for cid, v in eff.items()),
                 key=lambda x: (-x["jours"], -x["wins"], x.get("name") or "", x["rider_id"]))
-            vict = [dict(v, rider_id=cm(v["rider_id"])) for v in e["victoires"]]
-            vict.sort(key=lambda v: (v["date"], v["race_id"], v["classification"], v["rider_id"]), reverse=True)
+            vict = [dict(v, rider_id=cm(v["rider_id"])) if v.get("rider_id") else dict(v) for v in e["victoires"]]
+            vict.sort(key=lambda v: (v["date"], v["race_id"], v["classification"], v.get("rider_id") or ""), reverse=True)
             fiche = {"name": nom, "season": an}
             slug_nom[slug] = nom
             if nat:
@@ -690,7 +715,7 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
             fiche["victoires"] = vict
             if e["gt"]:
                 fiche["grands_tours"] = {gt: dict(v, rider_id=cm(v["rider_id"])) for gt, v in sorted(e["gt"].items())}
-            fiche["totaux"] = {"wins": sum(v[1] for v in eff.values()), "gc_wins": sum(v[2] for v in eff.values()),
+            fiche["totaux"] = {"wins": sum(v[1] for v in eff.values()) + e.get("ttt", 0), "gc_wins": sum(v[2] for v in eff.values()),
                                "riders": len(eff), "jours": sum(v[0] for v in eff.values())}
             if len(e["libelles"]) > 1:
                 fiche["libelles"] = sorted(e["libelles"])     # variantes de casse / ponctuation fusionnées (même slug)
@@ -802,7 +827,7 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
             cle = ed["cle"]
             e = dict(ed["edition"])
             if e.get("podium"):
-                e["podium"] = [dict(p, id=cm(p["id"])) for p in e["podium"]]
+                e["podium"] = [dict(p, id=cm(p["id"])) if p.get("id") else p for p in e["podium"]]
             if e.get("best_french") and e["best_french"].get("id"):
                 e["best_french"] = dict(e["best_french"], id=cm(e["best_french"]["id"]))
             editions_total += 1
@@ -1041,8 +1066,9 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
         for e in eds:
             for p in e.get("podium") or []:
                 if p["rank"] == 1:
-                    vict_coureur[p["id"]] += 1
-                    noms_coureur[p["id"]] = p.get("name") or ""
+                    if p.get("id"):         # une équipe (chrono par équipes) n'est pas un coureur
+                        vict_coureur[p["id"]] += 1
+                        noms_coureur[p["id"]] = p.get("name") or ""
                     if p.get("nat"):
                         vict_pays[p["nat"]] += 1
         fiche = {"noms": {n: sorted(s) for n, s in sorted(C["noms"].items())}, "pays": C["pays"]}
@@ -1085,7 +1111,8 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
                 "cat": selection.categorie_classe(cl) if cl else None, "type": f.get("type"),
                 "s": [saisons_uci[0], saisons_uci[-1]], "h": min(h) if h else None, "ed": len(eds),
                 "der": _sans_vide({"saison": der["season"], "race_id": der.get("race_id"),
-                                   "vainqueur": _sans_vide({"id": vq["id"], "nom": vq.get("name")}) if vq else None})}))
+                                   "vainqueur": _sans_vide({"id": vq.get("id"), "nom": vq.get("name"),
+                                                            "equipe": vq.get("equipe")}) if vq else None})}))
             cat_def = selection.categorie_classe(cl) if cl else None
             for ed in eds:
                 d = ed.get("end_date") or ed.get("start_date") or ""

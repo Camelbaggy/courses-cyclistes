@@ -229,12 +229,23 @@ def write_riders_files(seasons: List[int], current: int, by_season: Dict[int, Li
         fin = _load(os.path.join(DATA_DIR, f"ranking-{y}.json"), None)
         if not (isinstance(fin, dict) and fin.get("season") == y and fin.get("rows")):
             fin = None
+        ancien = None
         if y < current and os.path.exists(path):
-            meta = (_load(path, {}) or {}).get("ranking") or {}
-            if not fin or meta.get("date") == fin.get("date"):
+            ecrit = _load(path, {}) or {}
+            meta = ecrit.get("ranking") or {}
+            a_jour = (ecrit.get("regle") or 0) >= riders.REGLE
+            if a_jour and (not fin or meta.get("date") == fin.get("date")):
                 continue
+            ancien = ecrit if not fin else None
         rk = fin or (ranking if y >= current else None)
         data = riders.build_riders(by_season.get(y, []), rk, season=y)
+        if ancien:                      # recalcul sans classement de fin de saison : les rangs déjà écrits sont gardés
+            data["ranking"] = ancien.get("ranking")
+            for rid, f in data["riders"].items():
+                for champ in ("uci_rank", "uci_points"):
+                    valeur = (ancien.get("riders") or {}).get(rid, {}).get(champ)
+                    if valeur is not None:
+                        f[champ] = valeur
         _dump_if_changed(path, data)
 
 
@@ -371,12 +382,30 @@ def _best_french_row(race: Dict, rows: List[Dict]) -> Optional[Dict]:
     return min(ranked, key=lambda r: r["rank"]) if ranked else None
 
 
+def _vainqueur_classement(race: Dict, stage: Optional[Dict], rows: List[Dict]) -> Optional[Dict]:
+    """Vainqueur d'un classement d'étape ou de course : l'équipe pour un contre-la-montre par équipes."""
+    if uci.est_ttt(stage):
+        return uci.vainqueur_ttt(rows, race.get("riders") or {})
+    win = _first(rows)
+    return _ref(race, win["rider_id"]) if win else None
+
+
+def _meilleur_francais(race: Dict, stage: Optional[Dict], rows: List[Dict]) -> Optional[Dict]:
+    """{"rider", "rank"} du classement d'étape ou de course (équipe française pour un chrono par équipes)."""
+    if uci.est_ttt(stage):
+        p = uci.meilleure_equipe_fr_ttt(rows, race.get("riders") or {})
+        return {"rider": p["equipe"], "rank": p["rank"]} if p else None
+    bf = _best_french_row(race, rows)
+    return {"rider": _ref(race, bf["rider_id"]), "rank": bf["rank"]} if bf else None
+
+
 def compute_stage_highlights(race: Dict, idx: int) -> List[Dict]:
     """Français du top 20 de l'étape ou du top 20 du général (rangs et écarts tels que publiés)."""
     stage = race["stages"][idx]
     st_rows = _main_classif(stage, race["race_type"])
     gc_rows = _gc_after(race, idx) if race["race_type"] == "stage_race" else []
-    st_rank = {r["rider_id"]: r for r in st_rows if r.get("rank")}
+    # chrono par équipes : aucun rang d'étape individuel
+    st_rank = {} if uci.est_ttt(stage) else {r["rider_id"]: r for r in st_rows if r.get("rank")}
     gc_rank = {r["rider_id"]: r for r in gc_rows if r.get("rank")}
     ids = [rid for rid, r in st_rank.items() if r["rank"] <= 20] + \
           [rid for rid, r in gc_rank.items() if r["rank"] <= 20]
@@ -428,11 +457,10 @@ def finalize_race(race: Dict, today: dt.date) -> None:
         return
     if race["race_type"] == "one_day":
         rows = (race.get("final") or {}).get("stage") or _main_classif(stages[-1], "one_day")
-        win = _first(rows)
-        race["winner"] = _ref(race, win["rider_id"]) if win else None
-        bf = _best_french_row(race, rows)
+        race["winner"] = _vainqueur_classement(race, stages[-1], rows)
+        bf = _meilleur_francais(race, stages[-1], rows)
         if bf:
-            race["best_french"] = {"rider": _ref(race, bf["rider_id"]), "rank": bf["rank"], "classification": "stage"}
+            race["best_french"] = dict(bf, classification="stage")
     else:
         leader, winner, bf = _vainqueur_etapes(race, finished)
         race["leader"], race["winner"], race["best_french"] = leader, winner, bf
@@ -637,14 +665,44 @@ def championnats_a_reprendre(rdir: str, only: str = "") -> List[Dict]:
 def _corriger_existante(race: Dict, today: dt.date) -> bool:
     """Étapes annulées et corrections_etapes.json sur une fiche déjà écrite : recalcule vainqueur, Français et résumés
     automatiques. True si la fiche change (idempotent)."""
-    if not uci.corriger_fiche(race):
+    modif = False
+    if uci.corriger_fiche(race):
+        finalize_race(race, today)
+        for idx, st in enumerate(race.get("stages") or []):
+            if st.get("summary_source") != "gemini" or st.get("cancelled"):
+                _resumer_sans_ia(race, idx)
+        modif = True
+    return _corriger_ttt(race) or modif
+
+
+def _resumer_sans_ia(race: Dict, idx: int) -> None:
+    st = race["stages"][idx]
+    txt = agents_flash.build_fallback_summary(race, idx)
+    st["ai_summary"], st["summary_source"] = (txt, "fallback") if txt else (None, None)
+
+
+def _corriger_ttt(race: Dict) -> bool:
+    """Chronos par équipes d'une fiche écrite par l'ancienne règle : vainqueur / meilleur Français d'une course d'un jour,
+    Français en vue et résumé des seules étapes `ttt` (un résumé IA antérieur nommait un coureur : remplacé). Idempotent."""
+    stages = race.get("stages") or []
+    idxs = [i for i, st in enumerate(stages) if uci.est_ttt(st)]
+    if not idxs:
         return False
-    finalize_race(race, today)
-    for idx, st in enumerate(race.get("stages") or []):
-        if st.get("summary_source") != "gemini" or st.get("cancelled"):
-            txt = agents_flash.build_fallback_summary(race, idx)
-            st["ai_summary"], st["summary_source"] = (txt, "fallback") if txt else (None, None)
-    return True
+    avant = compact_race(race)
+    if race.get("race_type") == "one_day":
+        rows = (race.get("final") or {}).get("stage") or _main_classif(stages[-1], "one_day")
+        race["winner"] = _vainqueur_classement(race, stages[-1], rows)
+        bf = _meilleur_francais(race, stages[-1], rows)
+        race["best_french"] = dict(bf, classification="stage") if bf else None
+    for i in idxs:
+        stages[i]["french_highlights"] = compute_stage_highlights(race, i)
+        _resumer_sans_ia(race, i)
+    apres = compact_race(race)
+    for fiche in (avant, apres):      # les clés absentes et les clés nulles se valent
+        for k in ("winner", "leader", "best_french"):
+            if fiche.get(k) is None:
+                fiche.pop(k, None)
+    return avant != apres
 
 
 def corriger_dossier(rdir: str, today: dt.date, compacter: bool = False) -> int:
@@ -676,26 +734,25 @@ def build_index(races: List[Dict], season: int, upcoming: List[Dict], fdj: Optio
     latest, wins = [], []
     for race in races:
         for idx, st in enumerate(race.get("stages") or []):
-            win = _first(_main_classif(st, race["race_type"]))
-            if not win:
+            ref = _vainqueur_classement(race, st, _main_classif(st, race["race_type"]))
+            if not ref:
                 continue
-            ref = _ref(race, win["rider_id"])
-            bf = _best_french_row(race, _main_classif(st, race["race_type"]))
+            bf = _meilleur_francais(race, st, _main_classif(st, race["race_type"]))
             latest.append({
                 "race_id": race["id"], "race_name": race["name"], "stage_number": st.get("number"),
                 "date": st.get("date"), "label": stage_label(st), "winner": ref,
-                "best_french": {"rider": _ref(race, bf["rider_id"]), "rank": bf["rank"]} if bf else None,
+                "best_french": bf,
                 "ai_summary": st.get("ai_summary"),
             })
             if ref and ref.get("is_french"):
                 wins.append({"date": st.get("date"), "race_id": race["id"], "stage_number": st.get("number"),
-                             "rider": ref["name"], "rider_id": ref["id"], "race_name": race["name"],
+                             "rider": ref["name"], "rider_id": ref.get("id"), "race_name": race["name"],
                              "label": stage_label(st)})
         if race["race_type"] == "stage_race" and race.get("status") == "finished" and \
                 (race.get("winner") or {}).get("is_french"):
             w = race["winner"]
             wins.append({"date": race.get("end_date"), "race_id": race["id"], "stage_number": None,
-                         "rider": w["name"], "rider_id": w["id"], "race_name": race["name"],
+                         "rider": w["name"], "rider_id": w.get("id"), "race_name": race["name"],
                          "label": "Classement général final"})
     latest.sort(key=lambda x: (x["date"] or "", x["stage_number"] or 0), reverse=True)
     wins.sort(key=lambda x: x["date"] or "", reverse=True)
@@ -1287,7 +1344,7 @@ def _fusionner_fiches(fc: Dict[str, Any], fs: Dict[str, Any]) -> Dict[str, Any]:
 def _ref_reduit(ref: Optional[Dict]) -> Optional[Dict]:
     if not ref:
         return None
-    return {k: ref.get(k) for k in ("id", "name", "nationality", "flag", "is_french") if ref.get(k) is not None}
+    return {k: ref.get(k) for k in ("id", "name", "nationality", "flag", "is_french", "equipe") if ref.get(k) is not None}
 
 
 def construire_editions(archives_dir: str, alias: Dict[str, str], now: Optional[str] = None) -> Dict:
@@ -2534,7 +2591,82 @@ def _tests() -> None:
     _tests_classements_fin_calendrier()
     _tests_editions()
     _tests_championnats()
+    _tests_ttt()
     print("[OK] collector.py : tests locaux réussis")
+
+
+def _tests_ttt() -> None:
+    """Chrono par équipes : la victoire est à l'équipe (fiche, index, fiches coureurs, résumé, encyclopédie, reprise)."""
+    import tempfile
+    import encyclopedie
+
+    def ref(nom, equipe, nat="BEL"):
+        return {"id": nom, "name": nom, "nationality": nat, "flag": "be", "is_french": nat == "FRA", "team": equipe,
+                "birth_date": "2000-01-01"}
+
+    def l(rid, rang, t=3600, gap=0):
+        return {"rider_id": rid, "rank": rang, "status": None, "time_s": t, "gap_s": gap}
+
+    riders_ = {"a": ref("a", "Équipe Une"), "b": ref("b", None, "FRA"), "c": ref("c", "France", "FRA"), "d": ref("d", None, "FRA")}
+    rows = [l("a", 1), l("b", None), l("c", 2, 3610, 10), l("d", None, 3610, 10)]
+    une = {"id": "uci-1", "name": "Chrono Test", "country": "BEL", "uci_class": "2.1", "category": ".1", "season": 2024,
+           "race_type": "one_day", "status": "finished", "start_date": "2024-05-01", "end_date": "2024-05-01",
+           "riders": riders_, "stages": [{"number": None, "name": "Course", "date": "2024-05-01", "type": "ttt",
+                                          "results": {"stage": rows}}]}
+    ancienne = copy.deepcopy(une)                       # fiche écrite par l'ancienne règle
+    ancienne["winner"] = riders_["a"]
+    ancienne["stages"][0].update(ai_summary="a s'impose", summary_source="gemini")
+    finalize_race(une, dt.date(2026, 1, 1))
+    assert une["winner"] == {"name": "Équipe Une", "equipe": True}, une["winner"]
+    assert une["best_french"]["rider"]["name"] == "France" and une["best_french"]["rank"] == 2
+    assert une["stages"][0]["french_highlights"] == []
+    idx = build_index([une], 2024, [], None)
+    assert idx["latest"][0]["winner"]["name"] == "Équipe Une" and idx["french_wins"] == []
+    texte = agents_flash.build_fallback_summary(une, 0)
+    assert texte.startswith("Chrono Test : Équipe Une remporte le contre-la-montre par équipes, en 1 h 00 min 00 s."), texte
+    assert "s'impose" not in texte and "France (à 10" in texte, texte
+    note = agents_flash.build_notification([(une, 0)])
+    assert "victoire de l'équipe Équipe Une" in note["title"] and "Français)" not in note["message"], note
+    fiches = riders.build_riders([une], None, season=2024)["riders"]
+    for f in fiches.values():
+        assert not f.get("results") and set(f["stats"]) == {"race_days", "races"}, f
+    # équipe absente de la source, nommée par corrections_etapes.json ; jamais à la place d'un libellé existant
+    avant, uci._CORR_ETAPES = uci._CORR_ETAPES, {"uci-1": {"2024-05-01": {"equipes": {"1": "Équipe Sourcée", "2": "Autre"}, "source": "s"}}}
+    try:
+        r = copy.deepcopy(une)
+        r["riders"]["a"]["team"] = None
+        assert uci.corriger_fiche(r) and not uci.corriger_fiche(r)
+        finalize_race(r, dt.date(2026, 1, 1))
+        assert r["winner"]["name"] == "Équipe Sourcée" and r["riders"]["c"]["team"] == "France"
+    finally:
+        uci._CORR_ETAPES = avant
+    # indéterminable ou contradictoire : aucun vainqueur
+    for equipe_b in ("Autre Équipe", None):
+        r = copy.deepcopy(une)
+        r["riders"]["b"]["team"] = equipe_b
+        if equipe_b is None:
+            r["riders"]["a"]["team"] = None
+        finalize_race(r, dt.date(2026, 1, 1))
+        assert r["winner"] is None, r["winner"]
+        assert agents_flash.build_fallback_summary(r, 0).startswith("Chrono Test : contre-la-montre par équipes.")
+    with tempfile.TemporaryDirectory() as tmp:
+        rdir = os.path.join(tmp, "arch", "2024", "races")
+        os.makedirs(rdir)
+        os.makedirs(os.path.join(tmp, "data"))
+        _dump(os.path.join(rdir, "uci-1.json"), compact_race(ancienne))
+        assert corriger_dossier(rdir, dt.date(2026, 1, 1), compacter=True) == 1
+        assert corriger_dossier(rdir, dt.date(2026, 1, 1), compacter=True) == 0
+        neuve = _load(os.path.join(rdir, "uci-1.json"), None)
+        assert neuve["winner"]["equipe"] and neuve["stages"][0]["summary_source"] == "fallback"
+        reconstruire_saison_archive(os.path.join(tmp, "arch", "2024"), 2024)
+        sortie = os.path.join(tmp, "entites")
+        encyclopedie.construire(os.path.join(tmp, "arch"), os.path.join(tmp, "data"), sortie, verbose=False)
+        eq = _load(os.path.join(sortie, "equipes", "2024.json"), None)
+        e = next(v for v in eq.values() if v.get("name") == "Équipe Une") if "equipes" not in eq else eq["equipes"]
+        assert e["totaux"]["wins"] == 1 and "rider_id" not in e["victoires"][0], e
+        ep = next(iter(_load(os.path.join(sortie, "courses", "c.json"), None).values()))
+        assert ep["editions"][0]["podium"][0] == {"rank": 1, "name": "Équipe Une", "equipe": True}, ep["editions"][0]
+        assert ep["records"]["victoires_par_coureur"] == []
 
 
 def _tests_championnats() -> None:
