@@ -291,12 +291,19 @@ def write_season_indexes(current: int, computed: Dict[int, Dict], today: Optiona
     seasons = [y for y in candidates if y not in a_archiver]
     for y in seasons:
         _dump_if_changed(os.path.join(DATA_DIR, f"index-{y}.json"), indexes[y])
+    try:   # calendrier par jour (année civile) : donnée dérivée, jamais bloquante
+        fiches = [r for y in sorted(by_season) for r in by_season[y]]
+        avenir = [u for y in indexes for u in indexes[y].get("upcoming") or []]
+        for y in seasons:
+            _dump_if_changed(os.path.join(DATA_DIR, f"jours-{y}.json"), construire_jours(y, fiches, avenir, today), ignore=())
+    except Exception as e:
+        print(f"[WARN] [JOURS] calendrier par jour non écrit : {type(e).__name__} : {e}")
     classements_fin_calendrier(today, seasons)   # classement de fin des saisons terminées du Calendrier (jamais bloquant), avant les fiches coureurs
     write_riders_files(seasons, current, by_season, today)
     _dump_if_changed(os.path.join(DATA_DIR, "seasons.json"), {"current": current, "available": seasons}, ignore=())
     a_retirer = [y for y in sorted(a_archiver)
                  if noms_par_saison.get(y) or any(os.path.exists(os.path.join(DATA_DIR, f"{pre}-{y}.json"))
-                                                  for pre in ("index", "riders", "ranking"))]
+                                                  for pre in ("index", "riders", "ranking", "jours"))]
     if a_retirer:   # une seule lecture réseau par passage, et seulement s'il reste des fichiers à retirer
         retirer_saisons_archivees(a_retirer, charger_index_archives(), noms_par_saison)
 
@@ -329,7 +336,7 @@ def retirer_saisons_archivees(saisons: List[int], index_archives: Optional[Dict]
                 os.remove(os.path.join(RACES_DIR, fname))
             except FileNotFoundError:
                 pass
-        for nom in (f"index-{annee}.json", f"riders-{annee}.json", f"ranking-{annee}.json"):
+        for nom in (f"index-{annee}.json", f"riders-{annee}.json", f"ranking-{annee}.json", f"jours-{annee}.json"):
             try:
                 os.remove(os.path.join(DATA_DIR, nom))
             except FileNotFoundError:
@@ -770,6 +777,147 @@ def build_index(races: List[Dict], season: int, upcoming: List[Dict], fdj: Optio
         "french_wins": wins,
         "notification": {"send": False, "title": "", "message": ""},
     }
+
+
+# --------------------------------------------------------------------------- calendrier par jour (jours-<année>.json)
+
+_ORDRE_CATEGORIES = {"WT": 0, "Pro": 1, "Champ.": 2, "FDJ": 3, ".1": 4, ".2": 5}
+
+
+def _plein(d: Dict) -> Dict:
+    """Sans les valeurs absentes (clé absente = donnée absente ; 0 est une valeur)."""
+    return {k: v for k, v in d.items() if v not in (None, "", False)}
+
+
+def _coureur_jour(ref: Optional[Dict], equipe: bool = True) -> Optional[Dict]:
+    """{id, n, f, eq, fr} d'un coureur, {n, equipe: 1} d'une équipe (contre-la-montre par équipes)."""
+    if not ref or not ref.get("name"):
+        return None
+    if ref.get("equipe"):
+        return _plein({"n": ref["name"], "equipe": 1, "fr": 1 if ref.get("is_french") else None})
+    return _plein({"id": ref.get("id"), "n": ref["name"], "f": ref.get("flag"), "eq": ref.get("team") if equipe else None,
+                   "fr": 1 if ref.get("is_french") else None})
+
+
+def _francais_jour(bf: Optional[Dict]) -> Optional[Dict]:
+    ref = _coureur_jour((bf or {}).get("rider"), equipe=False)
+    if not ref:
+        return None
+    return _plein({"id": ref.get("id"), "n": ref["n"], "rg": bf.get("rank"), "equipe": ref.get("equipe")})
+
+
+def _jours_entre(debut: Optional[str], fin: Optional[str]) -> List[str]:
+    d, f = _date(debut), _date(fin or debut)
+    if not d or not f or f < d or (f - d).days > 40:       # aucune course ne dure davantage : date douteuse, un seul jour
+        return [debut] if d else []
+    return [(d + dt.timedelta(days=i)).isoformat() for i in range((f - d).days + 1)]
+
+
+def _entrees_course(race: Dict) -> List[Tuple[str, Dict]]:
+    """[(date, entrée)] d'une fiche : une par étape publiée (une pour une course d'un jour), puis, pour une course par étapes en cours,
+    un jour « prévu » par date restante jusqu'à la fin."""
+    etapes = race.get("stages") or []
+    multi = race.get("race_type") == "stage_race"
+    finie = race.get("status") == "finished"
+    sortie: List[Tuple[str, Dict]] = []
+    for idx, st in enumerate(etapes):
+        date = st.get("date") or (None if multi else race.get("start_date"))
+        if not _date(date):
+            continue
+        rows = ((race.get("final") or {}).get("stage") if not multi else None) or _main_classif(st, race.get("race_type"))
+        annulee = bool(st.get("cancelled"))
+        e: Dict[str, Any] = {"r": race["id"]}
+        if multi and st.get("number") is not None:
+            e["s"] = uci.ref_etape(st)
+            e["l"] = st.get("name") or (f"Étape {st['number']}" if st["number"] else "Prologue")
+        e.update(_plein({"t": st.get("type"), "de": st.get("start"), "vers": st.get("finish"),
+                         "km": (st.get("route") or {}).get("distance_km")}))
+        e["st"] = "annule" if annulee else "fini" if rows or (finie and not multi) else "prevu"
+        if not annulee:
+            v = _coureur_jour(_vainqueur_classement(race, st, rows) if rows else (None if multi else race.get("winner")))
+            fr = _francais_jour(_meilleur_francais(race, st, rows) if rows else (None if multi else race.get("best_french")))
+            if v:
+                e["v"] = v
+            if fr:
+                e["fr"] = fr
+            if multi:
+                gc = _gc_vainqueur(race, True) if finie and idx == _derniere_disputee(race) else _gc_after(race, idx)
+                tete = _first(gc)
+                lg = _coureur_jour(_ref(race, tete["rider_id"]), equipe=False) if tete else None
+                if lg:
+                    e["lg"] = lg
+        sortie.append((date, e))
+    if multi and not finie:
+        connus = max((d for d, _ in sortie), default="")
+        sortie += [(j, {"r": race["id"], "st": "prevu"}) for j in _jours_entre(race.get("start_date"), race.get("end_date")) if j > connus]
+    return sortie
+
+
+def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), aujourdhui: Optional[dt.date] = None) -> Dict:
+    """Contenu de `jours-<année>.json` (année CIVILE) : {annee, courses: {id: …}, jours: {date: [entrées]}}. Pure : `courses` = fiches
+    (saisons UCI quelconques, les premières priment en cas de doublon d'identifiant), `a_venir` = entrées `upcoming` des index (sans
+    fiche : identifiant « av-<nom>-<début> », `av: 1`). Seuls les jours de l'année sont gardés."""
+    prefixe = f"{annee}-"
+    metas: Dict[str, Dict] = {}
+    jours: Dict[str, List[Dict]] = {}
+    vus: set = set()
+    connues: List[Dict] = []
+    for race in courses:
+        rid = race.get("id")
+        if not rid or rid in vus:
+            continue
+        vus.add(rid)
+        connues.append(race)
+        lot = [(d, e) for d, e in _entrees_course(race) if d.startswith(prefixe)]
+        if lot:
+            metas[rid] = _plein({"n": race.get("name"), "p": race.get("country"), "f": race.get("flag"), "cl": race.get("uci_class"),
+                                 "cat": race.get("category"), "e": 1 if race.get("race_type") == "stage_race" else None,
+                                 "d": race.get("start_date"), "a": race.get("end_date")})
+            for d, e in lot:
+                jours.setdefault(d, []).append(e)
+    iso = aujourdhui.isoformat() if aujourdhui else ""
+    for u in a_venir:
+        debut, fin = u.get("start_date"), u.get("end_date") or u.get("start_date")
+        if not (u.get("name") and _date(debut) and _date(fin)) or fin < iso:
+            continue
+        rid = f"av-{netutil.slugify(u['name'])}-{debut}"
+        deja = any(abs((_date(c.get("start_date")) - _date(debut)).days) <= 3 and
+                   (cle_edition(c.get("name"), c.get("country")) == cle_edition(u.get("name"), u.get("country"))
+                    or selection._noms_proches(c.get("name", ""), u["name"]))
+                   for c in connues if _date(c.get("start_date")))
+        dates = [d for d in _jours_entre(debut, fin) if d.startswith(prefixe)]
+        if deja or rid in metas or not dates:
+            continue
+        metas[rid] = _plein({"n": u["name"], "p": u.get("country"), "f": u.get("flag"), "cl": u.get("uci_class"), "cat": u.get("category"),
+                             "e": 1 if fin > debut else None, "d": debut, "a": fin, "av": 1})
+        for d in dates:
+            jours.setdefault(d, []).append({"r": rid, "st": "prevu"})
+
+    def ordre(e: Dict) -> Tuple:
+        m = metas[e["r"]]
+        francais = bool(e.get("fr") or (e.get("v") or {}).get("fr") or (e.get("lg") or {}).get("fr"))
+        return (_ORDRE_CATEGORIES.get(m.get("cat"), 9), not francais, netutil.normalize(m.get("n") or ""), e["r"], e.get("s") or "")
+    return {"annee": annee, "courses": dict(sorted(metas.items())), "jours": {d: sorted(l, key=ordre) for d, l in sorted(jours.items())}}
+
+
+def ecrire_jours_archives(archives_dir: str, data_dir: str) -> List[int]:
+    """`<année>/jours.json` de chaque saison d'archive (local, sans requête) : fiches des dossiers <année> et <année + 1> (courses de fin
+    d'année rangées dans la saison UCI suivante) et de data/races (saison pas encore archivée, lue seulement). Réécrit si le contenu change."""
+    annees = sorted(int(n) for n in os.listdir(archives_dir) if n.isdigit() and os.path.isdir(os.path.join(archives_dir, n))) \
+        if os.path.isdir(archives_dir) else []
+    calendrier = charger_courses_archive(data_dir)
+    cache: Dict[int, List[Dict]] = {}
+    ecrites = []
+    for annee in annees:
+        for y in [k for k in cache if k < annee]:
+            del cache[y]
+        for y in (annee, annee + 1):
+            if y in annees and y not in cache:
+                cache[y] = charger_courses_archive(os.path.join(archives_dir, str(y)))
+        doc = construire_jours(annee, cache.get(annee, []) + cache.get(annee + 1, []) + calendrier)
+        if _dump_if_changed(os.path.join(archives_dir, str(annee), "jours.json"), doc, ignore=()):
+            ecrites.append(annee)
+    return ecrites
 
 
 # --------------------------------------------------------------------------- point d'entrée
@@ -1596,6 +1744,10 @@ def write_archives_index(now: Optional[str] = None) -> Dict:
     data = {"generated_at": now or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "seasons": saisons}
     _dump_if_changed(os.path.join(ARCHIVES_DIR, "index.json"), data)
+    try:
+        ecrire_jours_archives(ARCHIVES_DIR, DATA_DIR)
+    except Exception as e:
+        print(f"[WARN] [JOURS] archives : {type(e).__name__} : {e}")
     write_archives_editions_carrieres(ARCHIVES_DIR, now)
     write_entites(now)
     return data
@@ -2237,7 +2389,60 @@ def _tests_demi_etapes() -> None:
     assert isinstance(idx, dict)
 
 
+def _tests_pannes() -> None:
+    """Source facultative en panne : rien de publié n'est effacé (sans réseau)."""
+    import tempfile
+    sauve = globals()["DATA_DIR"], uci_ranking.get_ranking
+    with tempfile.TemporaryDirectory() as tmp:
+        globals()["DATA_DIR"] = tmp
+        try:
+            bloc = {"source": "lnc", "updated": "2026-10-04", "individual": [{"rank": 1}], "races": [{"name": "M", "date": "2026-10-04"}]}
+            _dump(os.path.join(tmp, "index.json"), {"season": 2026, "fdj_united_series": bloc, "upcoming": [{"name": "U", "start_date": "2027-01-01"}]})
+            _dump(os.path.join(tmp, "index-2027.json"), {"season": 2027, "upcoming": [{"name": "U", "start_date": "2027-01-01"}]})
+            assert fdj_conserve(None, 2026) == bloc and fdj_conserve(None, 2027) is None
+            neuf = dict(bloc, individual=[{"rank": 2}], races=[], updated=None)
+            assert fdj_conserve(neuf, 2026) == dict(neuf, races=bloc["races"], updated="2026-10-04")
+            assert len(a_venir_publiees()) == 1
+            rk = {"season": 2027, "rows": [{"rank": i} for i in range(10)], "_fetched": "2026-12-01"}
+            _dump(os.path.join(tmp, "ranking.json"), rk)
+            for lu in (None, {"season": 2027, "rows": []}, {"season": 2027, "rows": rk["rows"][:5]}):
+                uci_ranking.get_ranking = lambda **k: lu
+                assert _ranking_du_jour(dt.date(2026, 12, 23))["rows"] == rk["rows"], lu
+        finally:
+            globals()["DATA_DIR"], uci_ranking.get_ranking = sauve
+
+
+def _tests_jours() -> None:
+    fr = {"id": "a", "name": "Jean A", "flag": "fr", "team": "Eq", "is_french": True}
+    be = {"id": "b", "name": "Jan B", "flag": "be", "team": "Eq2"}
+    res = lambda *ids: {"stage": [{"rank": i + 1, "rider_id": x} for i, x in enumerate(ids)], "gc": [{"rank": 1, "rider_id": ids[0]}]}
+    tour = {"id": "uci-1", "name": "Tour X", "country": "FRA", "flag": "fr", "uci_class": "2.1", "category": ".1", "race_type": "stage_race",
+            "status": "in_progress", "start_date": "2026-12-30", "end_date": "2027-01-02", "riders": {"a": fr, "b": be},
+            "stages": [{"number": 1, "name": "Étape 1", "date": "2026-12-30", "type": "road", "start": "P", "finish": "Q", "results": res("b", "a")},
+                       {"number": 2, "name": "Étape 2", "date": "2026-12-31", "type": "road", "cancelled": True, "results": {}}]}
+    un = {"id": "uci-2", "name": "GP Y", "country": "BEL", "uci_class": "1.UWT", "category": "WT", "race_type": "one_day", "status": "finished",
+          "start_date": "2026-12-30", "end_date": "2026-12-30", "riders": {"a": fr, "b": be}, "winner": be,
+          "stages": [{"number": None, "name": "Course", "date": "2026-12-30", "type": "road", "results": res("b", "a")}]}
+    avenir = [{"name": "Tour X", "country": "FRA", "start_date": "2026-12-30", "end_date": "2027-01-02", "category": ".1"},
+              {"name": "Down Under", "country": "AUS", "start_date": "2027-01-19", "end_date": "2027-01-20", "category": "WT"}]
+    j26 = construire_jours(2026, [tour, un, tour], avenir, dt.date(2026, 12, 30))
+    assert [e["r"] for e in j26["jours"]["2026-12-30"]] == ["uci-2", "uci-1"] and list(j26["jours"]) == ["2026-12-30", "2026-12-31"], j26
+    e = j26["jours"]["2026-12-30"][1]
+    assert e["s"] == "1" and e["v"] == {"id": "b", "n": "Jan B", "f": "be", "eq": "Eq2"} and e["fr"] == {"id": "a", "n": "Jean A", "rg": 2}
+    assert e["lg"] == {"id": "b", "n": "Jan B", "f": "be"} and e["de"] == "P" and "km" not in e
+    assert j26["jours"]["2026-12-31"] == [{"r": "uci-1", "s": "2", "l": "Étape 2", "t": "road", "st": "annule"}]
+    assert "s" not in j26["jours"]["2026-12-30"][0] and j26["courses"]["uci-1"]["e"] == 1
+    j27 = construire_jours(2027, [tour, un], avenir, dt.date(2026, 12, 30))
+    assert list(j27["jours"]) == ["2027-01-01", "2027-01-02", "2027-01-19", "2027-01-20"], j27
+    assert j27["courses"]["av-down-under-2027-01-19"]["av"] == 1 and j27["jours"]["2027-01-01"] == [{"r": "uci-1", "st": "prevu"}]
+    ttt = dict(un, stages=[dict(un["stages"][0], type="ttt", results={"stage": [{"rank": 1, "rider_id": "a", "time_s": 9}]})],
+               riders={"a": fr})
+    assert construire_jours(2026, [ttt])["jours"]["2026-12-30"][0]["v"] == {"n": "Eq", "equipe": 1}
+
+
 def _tests() -> None:
+    _tests_jours()
+    _tests_pannes()
     _tests_demi_etapes()
     _reel_classements = globals()["collecter_classements"]
     _appels_cl: List[Any] = []

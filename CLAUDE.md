@@ -260,6 +260,7 @@ Fichiers publiés (`data/`, écrits uniquement par le pipeline ; schéma : `docs
   `collector._fusionner_fiches` pour les carrières), sauf dans une course où les deux figurent (`[WARN]`, pas de double comptage). Canonique = id le plus complet
   (nom le plus long / le plus de saisons) ; à n'utiliser qu'après vérification (même date de naissance, mêmes mots du nom, saisons cohérentes). `cleEdition` (index.html) DOIT rester alignée avec `cle_edition` ; tests dans `collector.py --test`.
 - **Source facultative en panne = rien d'effacé** : LNC injoignable ou illisible = bloc `fdj_united_series` précédent gardé avec sa date (`collector.fdj_conserve`) ; courses à venir d'une source en panne ou muette (LNC, Wikipédia EN / FR) reprises du passage précédent (`wikipedia_cal.garder_precedentes`, à venir seulement, sans doublon) ; classement UCI absent ou tronqué (< 80 % des lignes) = précédent gardé.
+- **Calendrier par jour** (`jours-<année>.json`, année civile ; `data/` et `<année>/jours.json` des archives ; `collector.construire_jours`, schéma `docs/SPEC.md` §4.6).
 - `data/races/<id>.json` sont conservés d'un passage à l'autre ; seules les courses nouvelles, en cours, terminées
   depuis ≤ 3 jours ou incomplètes sont recollectées. `data/state.json` : étapes déjà notifiées (`<race_id>:<n|F>`),
   décisions « Français dans le top 10 » des .1/.2 étrangères (mémorisées, sondées une seule fois).
