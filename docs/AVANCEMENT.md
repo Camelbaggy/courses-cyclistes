@@ -8,7 +8,7 @@ Dernière mise à jour : 23 décembre 2026. À lire avec `CLAUDE.md` (règles, a
 **État**
 - Étapes 1 à 5 et 7 en ligne : PR #123 à #139 ici, #189 à #199 dans coupes-europe, #16 dans courses-cyclistes-archives (données brutes sur
   la branche `sources`).
-- Étape 6 (widgets, nouvel APK) prête dans la branche LOCALE `etape6-apk` de coupes-europe, non poussée : attend l'accord du propriétaire.
+- Étape 6 (widgets, catégorie de notifications) en ligne : PR #200 de coupes-europe, APK `android-v1.0.12` ; rendu à confirmer sur appareil.
 
 **Décisions du propriétaire (23/12/2026)** : 1A menu latéral (pas de boutons en haut), 2A fiches du foot, 3A jaune, 4A sombre, 5C « Les Français »,
 6A résumés IA ciblés, 7C hommes seulement (ne plus reposer la question), 8A page Transferts,
@@ -28,7 +28,8 @@ Dernière mise à jour : 23 décembre 2026. À lire avec `CLAUDE.md` (règles, a
 
 **À vérifier**
 - Réception d'une notification cyclisme (premières courses en janvier) et essai sur un appareil réel ; couper ensuite ntfy pour le vélo.
-- Demander au propriétaire la clé Gemini des résumés (6A).
+- Résumés IA (6A) : filtre en place (`agents_flash.merite_ia`) ; un secret `GEMINI_API_KEY` existe déjà, projet Google inconnu : à remplacer par une clé
+  d'un AUTRE projet que celle du foot (quota par projet). Aucun résumé Gemini produit à ce jour, à vérifier aux courses de janvier.
 - 19 contre-la-montre par équipes sans vainqueur connu.
 - Murcie 2026 : pas de classement général à l'UCI.
 - Page ASO de Paris-Nice « 2027 » : partants encore de 2026.

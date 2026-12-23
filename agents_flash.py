@@ -791,6 +791,18 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
 # ==============================================================================
 # Orchestration d'un résumé
 # ==============================================================================
+def merite_ia(race: Dict[str, Any], stage_index: int) -> bool:
+    """Résumé Gemini réservé (décision 6A du propriétaire, 23/12/2026) au WorldTour et aux courses avec un Français en vue : dans le top 10 de
+    l'étape, ou du général final. Les autres gardent le résumé déterministe (quota gratuit)."""
+    if race.get("category") == "WT":
+        return True
+    f = stage_facts(race, stage_index)
+    if not f:
+        return False
+    vus = [f["best_fr_stage"]] + ([f["best_fr_gc"]] if f["is_last"] else [])
+    return any(b and (b[0].get("rank") or 99) <= 10 for b in vus)
+
+
 def summarize_stage(race: Dict[str, Any], stage_index: int, stories: List[str],
                     max_attempts: int = 3) -> Tuple[str, str]:
     """Renvoie (texte, "gemini" | "fallback"). Texte vide si l'étape n'a aucun classement exploitable."""
@@ -798,7 +810,7 @@ def summarize_stage(race: Dict[str, Any], stage_index: int, stories: List[str],
     if not fallback:
         return "", "fallback"
     label = f"{race.get('name')} / {_stage_label(_stage_of(race, stage_index) or {})}"
-    if not ai_enabled():
+    if not ai_enabled() or not merite_ia(race, stage_index):
         return fallback, "fallback"
     dossier = build_stage_dossier(race, stage_index, stories)
     feedback = ""
@@ -910,6 +922,10 @@ def _tests() -> None:
     texte = build_fallback_summary(race, 0)
     assert "3 h 52 min 38 s" in texte, texte
     assert "Coureur 0, Coureur 1, Coureur 2 et 5 autres" in texte and "Coureur 3" not in texte, texte
+    assert not merite_ia(race, 0) and merite_ia({**race, "category": "WT"}, 0)      # Français tous abandonnés : pas en vue
+    for rang, attendu in ((10, True), (11, False)):
+        r2 = {**race, "category": ".1", "stages": [{**race["stages"][0], "results": {"stage": lignes[:1] + [{"rank": rang, "rider_id": "f1"}]}}]}
+        assert merite_ia(r2, 0) is attendu
     race["stages"][0].update(cancelled=True, results={"stage": []})
     assert build_fallback_summary(race, 0) == "Course test : course annulée."
     print("[OK] agents_flash.py : tests locaux réussis")
