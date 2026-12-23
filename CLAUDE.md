@@ -25,6 +25,7 @@ python tools/lancer_tests.py                          # TOUS les essais sans ré
 python run_pipeline.py --season 2026 --only Roubaix   # une course
 python tools/inspect_data.py data                     # résumé lisible des données produites
 python uci.py && python selection.py && python wikipedia_cal.py && python agents_flash.py --test && python riders.py --test   # tests locaux (assert)
+python evenements.py --test                             # data/evenements.json : alertes de l'appli (docs/SPEC.md §4.7)
 AI_BUDGET_SECONDS=0 python tools/essais/essai_ia.py   # dossier, repli, notification sur tools/fixtures_ia
 python tools/apercu.py <dossier> [--data tools/fixtures/data] [--sombre]   # captures 390 px (Playwright), dossier obligatoire
 ARCHIVES_DIR=/tmp/arch python run_pipeline.py --archive 2023 --max-races 5  # mode archives (sans ARCHIVES_DIR : data/archives/, à supprimer ensuite)

@@ -482,6 +482,11 @@ Avant 2009 (`sources_historiques`) : hors périmètre. Rotation : `data/jours-<S
   identifiant `av-<nom>-<début>`, `av: 1` (pas de page de course), un `prevu` par jour.
 - Étape annulée : ni `v`, ni `fr`, ni `lg`. Tri d'un jour : catégorie (WT, Pro, Champ., FDJ, .1, .2), présence française, nom.
 
+### 4.7 `data/evenements.json` (notifications de l'appli, `evenements.py`)
+
+`{version: 1, sport, genere, base, courses[], alertes[]}`, écrit par `run_pipeline.py` à chaque passage, réécrit seulement si le contenu (hors `genere`) change. `alertes` : une par course et par étape disputée depuis 2 jours au plus, gardée 48 h après `vu` (premier passage qui la publie) ; `{id: "<course>:<étape|F>", d, k (clé d'édition), cat, tags, profils (essentiel | francais | passionne), titre, faits[{t, texte, coureurs?, r?}], fin?, c {rider_id: rôles}, n?, lien}`.
+Étape annulée : rien ; contre-la-montre par équipes : l'équipe, jamais un coureur ; dernière étape sans général : attendre. `data/evenements_vus.json` = identifiants déjà vus (15 jours) : premier passage et `--no-notify` = rien d'annoncé, correction tardive = pas de nouvelle alerte. ntfy inchangé.
+
 ## 5. Interfaces Python (contrat entre modules)
 
 Tous les modules utilisent `netutil.py` (`fetch_text`, `fetch_json`, `post_form_json`, pause par hôte, cache
