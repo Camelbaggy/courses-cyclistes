@@ -1,9 +1,29 @@
 # Avancement du projet (point de reprise)
 
-Dernière mise à jour : 25 novembre 2026. À lire avec `CLAUDE.md` (règles, architecture), `docs/PLAN_ENCYCLOPEDIE.md`
+Dernière mise à jour : 23 décembre 2026. À lire avec `CLAUDE.md` (règles, architecture), `docs/PLAN_ENCYCLOPEDIE.md`
 (plan et étapes), `docs/PLAN_ARCHIVES.md`, `docs/SPEC.md` (schémas), `docs/recherche/` (sondes et décisions) et `AUDIT_ANTIGRAVITY.md`.
 
-## POINT DE REPRISE DU 25/11/2026 (à lire en premier)
+## POINT DE REPRISE DU 23/12/2026 : intégration du cyclisme dans l'application OmniScore (à lire en premier)
+
+**Décisions du propriétaire (23/12/2026)**
+- Deux pages (foot, vélo) et un socle commun `coupes-europe/commun/v1/` ; **menu latéral** pour changer de sport, atteindre le compte et les
+  réglages (pas de boutons en haut) ; vue « Aujourd'hui » commune ; la barre du bas reste celle du sport ouvert.
+- Fiches vélo comme au foot (feuilles, étoile, actualisation, onglets glissants) ; jaune maillot `#ffd21f` ; thème sombre seul.
+- Notifications « Les Français » par défaut (environ 4 par semaine) ; résumés IA pour le WorldTour et les courses avec un Français en vue ;
+  page Transferts vélo ; collectes déclenchées par le Worker Cloudflare. L'application reste consacrée aux courses hommes.
+- Accords : ASO (parcours, horaires, partants), ProCyclingStats et FirstCycling (droit d'utilisation ; accès protégé, ne pas contourner).
+- Info-bulles et explications au strict minimum ; crédits réunis dans « Sources et méthode ».
+
+**Plan** : 1 remettre d'aplomb (PR #123, #124, #125 ; archives PR #16 : données brutes sur la branche `sources`) ; 2 même visage (socle, menu,
+couleurs, listes repliables) ; 3 mêmes gestes (vue par jour, feuilles, favoris, actualisation) ; 4 « Aujourd'hui » tous sports ; 5 notifications
+(serveur avant la page, puis arrêt de ntfy pour le vélo quand la réception est confirmée) ; 6 un seul nouvel APK (widgets, liens directs) ;
+7 enrichissement (Français de la semaine, transferts, parcours 2027, IA). Objectif : étapes 1 à 3 avant le Tour Down Under (19/01/2027).
+
+**À savoir** : la Vuelta 2027 finit le 26/09 (dimanche), une page Wikipédia donne le 24 ; la page ASO de Paris-Nice « 2027 » liste encore les
+partants de 2026 ; Murcie 2026 n'a pas de classement général à l'UCI ; seules les étapes mal typées confirmées par une source sont corrigées
+(`corrections_etapes.json`).
+
+## POINT DE REPRISE DU 25/11/2026 
 
 - **Collectes d'archives** (dépôt courses-cyclistes-archives, battement toutes les 10 min) : CQ Ranking, Museo (sélection élargie, 42 alias + 4
   championnats validés), CyclingRanking, Clics terminés ; Mémoire du Cyclisme : 1 édition restante ; the-sports : plus rien à lire, `termine`
