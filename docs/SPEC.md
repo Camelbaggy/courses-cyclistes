@@ -524,7 +524,7 @@ Encyclopédie à routes (hash), thème sombre ; détail du routeur, des pages et
 Workflow `update.yml` : toutes les heures de 13 h à 22 h UTC + 6 h UTC (rattrapage), commit de `data/` sur `main`.
 La collecte met les étapes récentes (≤ 2 jours) nouvelles dans `state.json.attente` `{"<race_id>:<étape>": {race_id, date}}`.
 Ordre : commit + push (`publier.sh`), puis `run_pipeline.py --notifier` : la page publique doit servir les données à jour (sondage 20 s,
-10 min au plus), envoi ntfy (une notification par étape, lien `#course/<id>/<étape>` ; groupée au-delà de 5), la clé passe dans `notified`
+10 min au plus), envoi ntfy (UNE notification par passage : lien `#course/<id>/<étape>`, groupée s'il y a plusieurs étapes), la clé passe dans `notified`
 seulement après un envoi réussi, puis l'état est republié. Échec : retenté au passage suivant. Échec du passage : alerte ntfy unique par
 cause et par jour (`data/etat_alertes.json`). Passage du matin : `veille_update.sh` relance toutes les 60 min de 4 h à 13 h UTC les jours de
 course en Océanie / Asie / Moyen-Orient (`data/calendrier_lointain.json`).

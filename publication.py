@@ -35,7 +35,7 @@ DATA_DIR = "data"
 NOTIFY_DAYS = 2        # au-delà : rattrapage, pas de push
 PAS_S = 20             # sondage de la page publique
 DELAI_MAX_S = 600
-MAX_SEPAREES = 5       # au-delà : une seule notification groupée
+MAX_SEPAREES = 1       # au-delà : une seule notification groupée par passage
 CAUSES = {"collecte": "collecte des résultats", "push": "enregistrement des données (push)",
           "page_non_a_jour": "page publique non à jour", "envoi": "envoi de la notification",
           "workflow": "préparation du passage"}
@@ -363,21 +363,19 @@ def _tests() -> None:
             assert set(_lire(etat)["attente"]) == {"uci-1:1", "uci-2:F"}
             # origin en retard : aucun sondage
             assert notifier(fetch=en_ligne, envoyer=lambda p: True, **dict(commun, origin=lambda f: None)) == CODE_PAGE
-            # échec d'envoi de la seconde : la première seule est marquée
-            assert notifier(fetch=en_ligne, envoyer=lambda p: envois.append(p) or "uci-1" in p["title"], **commun) == CODE_ENVOI
-            assert set(_lire(etat)["attente"]) == {"uci-2:F"} and "uci-1:1" in _lire(etat)["notified"]
-            assert envois[0]["click"].endswith("#course/uci-1/1") and envois[0]["actions"][0]["url"] == envois[0]["click"]
-            # passage suivant : seule l'étape restante est envoyée ; puis plus rien
-            envois.clear()
+            # échec d'envoi : rien n'est marqué ; passage suivant : UNE notification groupée, puis plus rien
+            assert notifier(fetch=en_ligne, envoyer=lambda p: False, **commun) == CODE_ENVOI
+            assert set(_lire(etat)["attente"]) == {"uci-1:1", "uci-2:F"} and "uci-1:1" not in _lire(etat)["notified"]
             assert notifier(fetch=en_ligne, envoyer=lambda p: envois.append(p) or True, **commun) == 0
-            assert [p["click"].split("#")[1] for p in envois] == ["course/uci-2"]
+            assert len(envois) == 1 and envois[0]["click"].endswith("#course/uci-1/1") and len(envois[0]["actions"]) == 2
+            assert not _lire(etat)["attente"] and {"uci-1:1", "uci-2:F"} <= set(_lire(etat)["notified"])
             envois.clear()
             assert notifier(fetch=en_ligne, envoyer=lambda p: envois.append(p) or True, **commun) == 0 and not envois
-            # état non republié : le topic évite le doublon
-            _ecrire(etat, etat0)
+            # état non republié : le topic évite le doublon (une seule étape : lien vers la course)
+            _ecrire(etat, dict(etat0, attente={"uci-1:1": etat0["attente"]["uci-1:1"]}))
             vus = {("Course uci-1", "https://x.github.io/courses/#course/uci-1/1")}
             assert notifier(fetch=en_ligne, envoyer=lambda p: envois.append(p) or True,
-                            **dict(commun, deja=lambda: vus)) == 0 and len(envois) == 1
+                            **dict(commun, deja=lambda: vus)) == 0 and not envois
             assert not _lire(etat)["attente"]
             # --no-notify : seules les nouveautés du passage sont écartées
             _ecrire(etat, etat0)
