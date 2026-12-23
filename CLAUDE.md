@@ -89,7 +89,7 @@ run_pipeline.py ── collector.py ─┬ uci.py        source principale : Dat
                                  └ agents_flash.py dossier factuel → Gemini rédacteur → contrôleur, repli
                  └ publication.py (après commit / push : page vérifiée, puis notify.py -> ntfy ; alertes d'échec)
 run_pipeline.py --archive 2011-2025 ── collector.run_archive (lancé depuis le dépôt d'archives : rotation calendrier -> archives, puis saisons passées -> ARCHIVES_DIR, voir ci-dessous)
-netutil.py : HTTP poli commun (pause par hôte, UA honnête, abandon d'un hôte sur 403/429/challenge (un 503 n'est un défi qu'avec « Just a moment » / challenge-platform : sinon erreur passagère retentée ; `hote_bloque(url)` permet aux collecteurs d'arrêter net un passage) ; option `attendre_429=True` : attend le `Retry-After` puis reprend, pour les limites par IP partagée de Wikimedia)
+netutil.py : HTTP poli commun (coupure d'un hôte après 2 adresses de suite en échec réseau / 5xx, sauf DataRide et collecteurs longs `SANS_COUPURE` ; pause par hôte, UA honnête, abandon d'un hôte sur 403/429/challenge (un 503 n'est un défi qu'avec « Just a moment » / challenge-platform : sinon erreur passagère retentée ; `hote_bloque(url)` permet aux collecteurs d'arrêter net un passage) ; option `attendre_429=True` : attend le `Retry-After` puis reprend, pour les limites par IP partagée de Wikimedia)
 index.html : page unique (CSS + JS inline)
 ```
 
@@ -259,6 +259,7 @@ Fichiers publiés (`data/`, écrits uniquement par le pipeline ; schéma : `docs
   (`collector.charger_fusions` / `fusions_valides`) : les deux identifiants sont réunis (stats, palmarès, équipes ; `encyclopedie._fusionner_ids`,
   `collector._fusionner_fiches` pour les carrières), sauf dans une course où les deux figurent (`[WARN]`, pas de double comptage). Canonique = id le plus complet
   (nom le plus long / le plus de saisons) ; à n'utiliser qu'après vérification (même date de naissance, mêmes mots du nom, saisons cohérentes). `cleEdition` (index.html) DOIT rester alignée avec `cle_edition` ; tests dans `collector.py --test`.
+- **Source facultative en panne = rien d'effacé** : LNC injoignable ou illisible = bloc `fdj_united_series` précédent gardé avec sa date (`collector.fdj_conserve`) ; courses à venir d'une source en panne ou muette (LNC, Wikipédia EN / FR) reprises du passage précédent (`wikipedia_cal.garder_precedentes`, à venir seulement, sans doublon) ; classement UCI absent ou tronqué (< 80 % des lignes) = précédent gardé.
 - `data/races/<id>.json` sont conservés d'un passage à l'autre ; seules les courses nouvelles, en cours, terminées
   depuis ≤ 3 jours ou incomplètes sont recollectées. `data/state.json` : étapes déjà notifiées (`<race_id>:<n|F>`),
   décisions « Français dans le top 10 » des .1/.2 étrangères (mémorisées, sondées une seule fois).

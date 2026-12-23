@@ -37,6 +37,7 @@ import selection
 API = "https://en.wikipedia.org/w/api.php"
 API_FR = "https://fr.wikipedia.org/w/api.php"
 MAXLAG = 5
+PANNES: set = set()                             # (api, titres) dont une lecture a échoué pendant ce passage
 REQUESTS = 0                                   # nombre de requêtes API émises (essai de conformité)
 
 CALENDAR_PAGES = ["{y} UCI World Tour", "{y} UCI ProSeries", "{y} UCI Europe Tour"]
@@ -163,7 +164,10 @@ def _wikitexts(titles: List[str], api: str = API) -> Dict[str, str]:
     if res is None:
         res = {}
         for t in titles:
-            res.update(une_requete([t]) or {})
+            lu = une_requete([t])
+            if lu is None:                      # panne (une page absente, elle, donne une réponse valide et vide)
+                PANNES.add((api, tuple(titles)))
+            res.update(lu or {})
     return res
 
 
@@ -662,21 +666,34 @@ def parse_pages_fr(annee: int, pages: Dict[str, str]) -> Dict[str, List[Dict[str
     return out
 
 
-def list_calendar(year: int) -> List[Dict[str, Any]]:
+def _en_panne(year: int, api: str) -> bool:
+    titres = [p.format(y=year) for p in CALENDAR_PAGES + list(CHAMP_PAGES)] if api == API else \
+        [p.format(y=year) for p in CALENDAR_PAGES_FR]
+    return (api, tuple(titres)) in PANNES
+
+
+def list_calendar(year: int, pannes: Optional[set] = None) -> List[Dict[str, Any]]:
     """Calendrier hommes élite de l'année : union des pages anglaises (`source` = « wikipedia ») et françaises
     (« wikipedia-fr »), dédoublonnée, toutes catégories confondues ; liste vide si Wikipédia est injoignable ou
     n'a encore aucune des pages. Une langue en échec n'empêche pas l'autre."""
     tout: List[Dict[str, Any]] = []
+    muettes: set = set()                            # langue qui n'a donné aucune course (pages absentes, vides ou illisibles)
     try:
         for courses in parse_pages(year, fetch_pages(year)).values():
             tout.extend(courses)
     except Exception as e:  # le calendrier n'est jamais bloquant
+        PANNES.add((API, tuple(p.format(y=year) for p in CALENDAR_PAGES + list(CHAMP_PAGES))))
         print(f"[WARN] Wikipédia (en) : calendrier {year} illisible : {e}")
     try:
         for courses in parse_pages_fr(year, fetch_pages_fr(year)).values():
             tout.extend(courses)
     except Exception as e:
+        PANNES.add((API_FR, tuple(p.format(y=year) for p in CALENDAR_PAGES_FR)))
         print(f"[WARN] Wikipédia (fr) : calendrier {year} illisible : {e}")
+    muettes.update({"wikipedia", "wikipedia-fr"} - {c.get("source") for c in tout})
+    if pannes is not None:
+        pannes.update((source, year) for source in muettes)
+        pannes.update((source, year) for source, api in (("wikipedia", API), ("wikipedia-fr", API_FR)) if _en_panne(year, api))
     return _dedoublonner(tout)
 
 
@@ -764,7 +781,32 @@ def _dedoublonner(courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(gardees, key=lambda c: (c["start_date"], c["name"]))
 
 
-def list_upcoming(today: datetime.date) -> List[Dict[str, Any]]:
+def garder_precedentes(sortie: List[Dict[str, Any]], precedent: List[Dict[str, Any]], pannes: set, iso: str) -> None:
+    """Source en panne (ou muette : aucune course lue sur une année pour laquelle elle avait publié) : ses courses encore à venir sont reprises du passage
+    précédent, sans doublon avec les autres sources. `pannes` = {(source, année)} ; « lnc » couvre aussi la catégorie FDJ."""
+    lnc_neuf = {c["start_date"][:4] for c in sortie if c.get("category") == "FDJ"}
+    repris = 0
+    for p in precedent:
+        debut, an = p.get("start_date") or "", (p.get("start_date") or "")[:4]
+        if debut <= iso:
+            continue
+        lnc_muette = p.get("category") == "FDJ" and (("lnc", int(an)) in pannes or an not in lnc_neuf)
+        wiki = p.get("source") != "lnc" and (p.get("source"), int(an)) in pannes
+        if not (lnc_muette or wiki):
+            continue
+        manche = {"name": p["name"], "date": debut}
+        jumelle = next((c for c in sortie if selection.match_fdj(c, [manche])), None)
+        if jumelle:
+            if lnc_muette and jumelle.get("category") not in ("WT", "Pro"):
+                jumelle["category"] = "FDJ"
+        else:
+            sortie.append(dict(p))
+            repris += 1
+    if repris:
+        print(f"[CALENDRIER] {repris} course(s) à venir reprise(s) du passage précédent (source injoignable ou illisible)")
+
+
+def list_upcoming(today: datetime.date, precedent: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """Courses suivies (SPEC §3) dont le début est après `today` : WT / Pro, .1 / .2 en France, championnats
     (CN en France, CC, CM) et manches FDJ United Series (catégorie « FDJ », sauf WT / Pro qui gardent leur rang
     comme dans `selection.classer`). Saisons today.year et, à partir d'octobre, today.year + 1. Triées par date."""
@@ -773,12 +815,17 @@ def list_upcoming(today: datetime.date) -> List[Dict[str, Any]]:
     iso = today.isoformat()
     fdj: List[Dict[str, Any]] = []
     calendrier: List[Dict[str, Any]] = []
+    pannes: set = set()
     for a in annees:
-        calendrier.extend(list_calendar(a))
+        calendrier.extend(list_calendar(a, pannes))
         try:
-            fdj.extend(lnc.get_fdj_calendar(a))
+            manches = lnc.get_fdj_calendar(a)
         except Exception as e:
             print(f"[WARN] LNC : calendrier {a} illisible : {e}")
+            manches = None
+        if manches is None:
+            pannes.add(("lnc", a))
+        fdj.extend(manches or [])
     fdj = [r for r in fdj if r.get("date") and r["date"] > iso]
     sortie: List[Dict[str, Any]] = []
     for c in calendrier:
@@ -794,10 +841,44 @@ def list_upcoming(today: datetime.date) -> List[Dict[str, Any]]:
                             and selection._noms_proches(s["name"], m["name"]) for s in sortie):
             sortie.append({"name": m["name"], "country": None, "flag": None, "uci_class": None, "category": "FDJ",
                            "start_date": m["date"], "end_date": m["date"], "source": "lnc"})
+    garder_precedentes(sortie, precedent or [], pannes, iso)
     return sorted(_dedoublonner(sortie), key=lambda c: (c["start_date"], c["name"]))
 
 
 # ---------------------------------------------------------------------------------------------- tests locaux
+def _tests_pannes() -> None:
+    def c(nom, debut, source="wikipedia", cat=".1"):
+        return {"name": nom, "country": "FRA", "flag": "fr", "uci_class": "1.1", "category": cat, "start_date": debut, "end_date": debut,
+                "source": source}
+    iso = "2026-12-23"
+    avant = [c("Grand Prix La Marseillaise", "2027-01-31", cat="FDJ"), c("Tro-Bro Léon", "2027-05-02", "lnc", "FDJ"),
+             c("Course passée", "2026-12-01", "lnc", "FDJ"), c("Tour de Test", "2027-03-01", "wikipedia-fr"), c("Autre", "2027-04-01")]
+    # LNC en panne : la manche propre à la LNC revient, la course Wikipédia retrouve sa catégorie FDJ, sans doublon
+    s = [c("Grand Prix La Marseillaise", "2027-01-31"), c("Autre", "2027-04-01"), c("Tour de Test", "2027-03-01", "wikipedia-fr")]
+    garder_precedentes(s, avant, {("lnc", 2027)}, iso)
+    assert [(x["name"], x["category"]) for x in s] == [("Grand Prix La Marseillaise", "FDJ"), ("Autre", ".1"), ("Tour de Test", ".1"),
+                                                       ("Tro-Bro Léon", "FDJ")], s
+    # Wikipédia FR en panne : sa course est gardée ; EN répond : une course qu'elle a retirée disparaît bien
+    s = [c("Nouvelle", "2027-02-01"), c("Manche", "2027-02-02", "lnc", "FDJ")]
+    garder_precedentes(s, avant[3:], {("wikipedia-fr", 2027)}, iso)
+    assert [x["name"] for x in s] == ["Nouvelle", "Manche", "Tour de Test"], s
+    # aucune source muette : ce qui a disparu reste disparu ; toutes muettes (list_calendar les note) : tout ce qui est à venir revient
+    s = []
+    garder_precedentes(s, avant[3:], set(), iso)
+    assert s == [], s
+    garder_precedentes(s, avant, {("wikipedia", 2027), ("wikipedia-fr", 2027)}, iso)
+    assert len(s) == 4 and all(x["start_date"] > iso for x in s), s
+    reel = globals()["_wikitexts"]
+    globals()["_wikitexts"] = lambda titres, api=API: {}
+    try:
+        lues: set = set()
+        _cache.pop(2099, None), _cache_fr.pop(2099, None)
+        assert list_calendar(2099, lues) == [] and lues == {("wikipedia", 2099), ("wikipedia-fr", 2099)}, lues
+    finally:
+        globals()["_wikitexts"] = reel
+        _cache.pop(2099, None), _cache_fr.pop(2099, None)
+
+
 def _tests_alias() -> None:
     def c(nom, debut, fin=None, pays="FRA", classe="1.2", source="wikipedia"):
         return {"name": nom, "country": pays, "uci_class": classe, "category": ".2", "start_date": debut,
@@ -818,6 +899,7 @@ def _tests_alias() -> None:
 
 
 def _tests() -> None:
+    _tests_pannes()
     _tests_alias()
     assert parse_dates("19–24 January", 2027) == ("2027-01-19", "2027-01-24")
     assert parse_dates("2 July – 25 July", 2027) == ("2027-07-02", "2027-07-25")
