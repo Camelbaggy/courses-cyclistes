@@ -72,7 +72,7 @@ header.top {
 .dnav a:hover { background: var(--s2); color: var(--tx); }
 .dnav a.on { color: var(--accent); background: var(--accent-soft); }
 .top-r { margin-left: auto; display: flex; align-items: center; gap: var(--sp1); min-width: 0; }
-#maj { min-height: 44px; min-width: 44px; padding: 0 6px; border: 0; background: none; cursor: pointer; font: inherit; font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maj { min-height: 44px; min-width: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--s1); cursor: pointer; font: inherit; font-size: .7rem; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #maj[hidden] { display: none; }
 #maj.tourne { opacity: .5; }
 .bnav {
@@ -991,12 +991,12 @@ body.fe-ouverte #to-top { display: none; }
 .jpage { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp3); }
 .jpage .jour-auj { display: contents; }
 .jpage .jour-auj[hidden] { display: none; }
-.jbarre { position: sticky; top: var(--bar-h); z-index: 20; display: flex; align-items: center; margin: calc(-1 * var(--sp4)) 0 0; padding: var(--sp2) 0; background: var(--bg); }
-.jbarre button { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--line); background: var(--s1); color: var(--tx); font: inherit; cursor: pointer; }
-.jb-fl { width: 48px; flex: none; }
-.jb-fl:first-child { border-radius: 999px 0 0 999px; }
-.jb-fl:nth-of-type(3) { border-radius: 0 999px 999px 0; }
-.jb-lib { flex: 1; min-width: 0; gap: 6px; font-weight: 700; border-left: 0 !important; border-right: 0 !important; }
+/* barre du jour : une seule pilule, comme au football */
+.jbarre { position: sticky; top: var(--bar-h); z-index: 20; margin: calc(-1 * var(--sp4)) 0 0; padding: var(--sp2) 0; background: var(--bg); }
+.jb-pil { position: relative; display: flex; align-items: center; background: var(--s1); border: 1px solid var(--line); border-radius: 999px; }
+.jb-pil button { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 0; border-radius: 999px; background: none; color: var(--tx); font: inherit; cursor: pointer; }
+.jb-fl { width: 44px; flex: none; }
+.jb-lib { flex: 1; min-width: 0; gap: 6px; font-weight: 700; }
 .jbarre svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .jb-lib svg { width: 14px; height: 14px; color: var(--tx3); }
 #jb-input { position: absolute; left: 48px; width: calc(100% - 96px); top: 0; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }
@@ -1004,7 +1004,7 @@ body.fe-ouverte #to-top { display: none; }
 .jc { background: var(--s1); border: 1px solid var(--line); border-left: 4px solid var(--cat, var(--accent)); border-radius: var(--r2); overflow: hidden; }
 .jc > summary { display: flex; align-items: center; gap: var(--sp2); min-height: 52px; padding: var(--sp2) var(--sp3); cursor: pointer; list-style: none; }
 .jc > summary::-webkit-details-marker { display: none; }
-.jc > summary::before { content: none; }
+details.jc > summary::before { content: none !important; }
 .jc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .jc-t small { color: var(--tx3); font-size: .8rem; }
 .jc-chev { flex: none; width: 14px; height: 9px; fill: none; stroke: var(--tx3); stroke-width: 2; }
@@ -4315,12 +4315,12 @@ async function pageAccueil(r, tok) {
   const une = htmlUne(cours[0], recent);
   const fr = blocFrancais(ix);
   main.innerHTML = `<h1 class="sr">Courses du jour</h1><div class="jpage">
-    <div class="jbarre" role="group" aria-label="Jour affiché">
+    <div class="jbarre" role="group" aria-label="Jour affiché"><div class="jb-pil">
       <button type="button" class="jb-fl" data-action="jour" data-d="-1" aria-label="Jour précédent">${FLECHE("M15 5l-7 7 7 7")}</button>
       <button type="button" class="jb-lib" data-action="jour-choix" aria-haspopup="dialog"><span id="jb-lib" aria-live="polite"></span>${FLECHE("M7 10l5 5 5-5")}</button>
       <button type="button" class="jb-fl" data-action="jour" data-d="1" aria-label="Jour suivant">${FLECHE("M9 5l7 7-7 7")}</button>
       <input type="date" id="jb-input" tabindex="-1" aria-hidden="true">
-    </div>
+    </div></div>
     <div class="jour-auj">${une}</div>
     <div id="jour" class="jliste"></div>
     <div class="jour-auj">${fr ? `<section class="blk">${fr}</section>` : ""}<section class="blk" id="b-jour"></section></div></div>`;

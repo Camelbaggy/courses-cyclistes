@@ -314,6 +314,10 @@ Fichiers publiés (`data/`, écrits uniquement par le pipeline ; schéma : `docs
 
 Refonte en préparation : point de départ et contrats à préserver dans `docs/REDESIGN.md`.
 
+**Mêmes gestes que le football (étape 3)** : les routes course / epreuve / coureur / equipe (`FICHES`) s'ouvrent en FEUILLES empilables (`Commun.feuille` avec `retour: false` : la page gère elle-même l'historique, une entrée par feuille = son adresse ;
+`empiler` / `depiler`, `state.pile` / `state.vue`, rendu dans `cible()`, identifiants des vues recouvertes mis de côté). Lien reçu à froid : la page de fond est glissée dessous (`glisserFond`). `window.ouvrirLien(url)`. Tout `replaceState` repasse `history.state` (entrée du menu du socle). Sans le socle : les fiches restent des pages.
+Favoris `velo-favoris-{coureurs,equipes,courses}` (`Commun.favoris`, ★ des feuilles, sections « Favoris »). Actualisation (`actualiser` : tout est relu AVANT remplacement, en panne rien ne change ; `ACTU_CACHES` = LE tableau des caches, tout nouveau cache doit y figurer) : tirage (pages), ↻ (feuilles), badge « MàJ », retour après 10 min, nouvelle version de la page.
+Accueil = vue PAR JOUR (`#/?j=AAAA-MM-JJ`, `majJour`, `jours-<année>.json` §4.6, depuis 2009) ; jour vide : prochaines courses et derniers résultats ; « À la une » / « Français à la une » / « Ce jour-là » le seul jour courant. Les descriptions de pages ci-dessous (bandeaux, onglets) restent valables DANS les feuilles.
 Encyclopédie à la Liquipedia (R1), page autonome sans dépendance ni build, thème sombre SEUL, drapeaux flagcdn.com ; toute donnée insérée passe par `esc()`. Mobile ~390 px d'abord, puis 1024 px.
 
 **Étape 2 « Le même visage » (23/12/2026 ; prime sur les descriptions plus bas)** : en-tête = bouton ☰ du socle commun `../coupes-europe/commun/v1/` (`brancherMenu`, sport `velo` ; socle absent = lien « Football »), plus de bouton clair / sombre
