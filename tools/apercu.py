@@ -48,6 +48,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   });
   const nouveauContexte = async (w, h, schema, sansSocle) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: schema || 'dark' });
+    if (!conf.reel) await ctx.clock.setFixedTime(new Date('2026-12-23T12:00:00Z'));   // jeu fictif : « aujourd'hui » fixe
     await servirSocle(ctx, sansSocle);
     await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
     await ctx.route('https://pcmmod.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect x="22" y="7" width="213" height="242" fill="#e11d48"/></svg>' }));
@@ -63,7 +64,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   const ok = (nom, cond, detail) => { console.log(cond ? 'OK   ' : 'ECHEC', nom, detail === undefined ? '' : JSON.stringify(detail)); if (!cond) echecs.push(nom); };
 
   async function pret(page, sel) {
-    await page.waitForSelector(sel || '#main_PREMIER .pg, #main_PREMIER .art, #main_PREMIER .home, #main_PREMIER .errbox', { timeout: 20000 });
+    await page.waitForSelector(sel || '#main_PREMIER .pg, #main_PREMIER .art, #main_PREMIER .jpage, #main_PREMIER .errbox', { timeout: 20000 });
     await page.waitForFunction(() => !document.querySelector('#main_PREMIER .loading, #main_PREMIER [aria-busy="true"]'), null, { timeout: 20000 });
     await page.waitForTimeout(200);
   }
@@ -230,7 +231,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   {
     const { ctx, page } = await nouveauContexte(390, 844, 'dark', true);   // socle absent : la page reste entière
     await visite(page, '#/');
-    const r = await page.evaluate(() => { const a = document.getElementById('lien-foot'); return { btn: document.getElementById('menu-btn').hidden, lien: !a.hidden && a.getBoundingClientRect().height, href: a.getAttribute('href'), corps: !!document.querySelector('#main_PREMIER .home') }; });
+    const r = await page.evaluate(() => { const a = document.getElementById('lien-foot'); return { btn: document.getElementById('menu-btn').hidden, lien: !a.hidden && a.getBoundingClientRect().height, href: a.getAttribute('href'), corps: !!document.querySelector('#main_PREMIER .jpage') }; });
     ok('sans le socle : ☰ caché, lien vers le football, page utilisable', r.btn && r.lien >= 44 && r.href === '/coupes-europe/' && r.corps, r);
     await ctx.close();
   }
@@ -337,11 +338,10 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('accueil : titre', (await titre()) === 'Cyclisme', await titre());
     // accueil refondu (étape 4a) : bandeau, résumés repliés, maillots + crédit, tuiles de compteurs
     await page.waitForTimeout(900);
-    ok('accueil : bandeau « À la une » présent', (await page.$$('#main_PREMIER .home .une')).length === 1);
+    ok('accueil : bandeau « À la une » présent', (await page.$$('#main_PREMIER .jpage .une')).length === 1);
     ok('accueil : résumés repliés par défaut', (await page.$$eval('#main_PREMIER details.resume', l => l.length > 0 && l.every(d => !d.open))));
     ok('accueil : carte de résultat à filet de catégorie', await page.$$eval('#main_PREMIER .rcard', l => l.length > 0 && l.every(c => c.style.getPropertyValue('--cat').includes('--c-'))));
-    ok('accueil : tuiles de compteurs', (await page.$$('#b-compteurs .kpis .tile')).length === 4, await page.$$eval('#b-compteurs .tile', l => l.map(t => t.textContent)));
-    console.log('INFO  accueil : prochaine course', JSON.stringify(await page.$eval('#main_PREMIER .home', h => { const p = h.querySelector('#b-prochaine'); return p ? p.textContent : null; })));
+    ok('accueil : barre du jour « Aujourd\'hui », jour sans course -> prochaines courses et derniers résultats', (await page.$eval('#jb-lib', e => e.textContent)) === "Aujourd'hui" && /Aucune course ce jour-là/.test(await page.$eval('#jour', e => e.textContent)) && /dans \d+ jours/.test(await page.$eval('#jour', e => e.textContent)));
     const nbMj = await page.$$eval('#main_PREMIER .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
     console.log('INFO  accueil : maillots affichés', nbMj);
     ok('accueil : aucun crédit hors de « Sources et méthode »', (await page.$$('#b-credit, #fiche-credit, .foot-credits, footer#foot')).length === 0);
@@ -351,21 +351,21 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.click('#main_PREMIER details.resume summary');
     // mécanisme des maillots : le jeu fictif n'a aucune équipe gagnante de l'accueil dans maillots/index.json, on en place une (Bravo Cycling = FX2) puis on redessine
     await page.evaluate(() => { state.index.latest[1].winner.team = 'Bravo Cycling'; routeur({ garder: true }); });
-    await page.waitForSelector('#main_PREMIER .home .rcard'); await page.waitForTimeout(900);
+    await page.waitForSelector('#main_PREMIER .jpage .rcard'); await page.waitForTimeout(900);
     const mj2 = await page.$$eval('#main_PREMIER .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
     ok('accueil : maillot WorldDB affiché devant l\'équipe', mj2 >= 1, mj2);
     await visite(page, '#/'); await page.waitForTimeout(500);
-    await page.click('#main_PREMIER .home .une'); await page.waitForSelector('#main_PREMIER .art');
+    await page.click('#main_PREMIER .jpage .une'); await page.waitForSelector('#main_PREMIER .art');
     ok('accueil : clic sur le bandeau -> #course/<id>', (await hash()).startsWith('#course/fx-tour-test'), await hash());
-    await page.goBack(); await page.waitForSelector('#main_PREMIER .home'); await page.waitForTimeout(300);
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(300);
     // carte d'un dernier résultat -> édition -> retour
     await page.evaluate(() => window.scrollTo(0, 300)); await page.waitForTimeout(150);
     const y0 = await page.evaluate(() => Math.round(window.scrollY));
-    await page.evaluate(() => document.querySelector('#main_PREMIER .home .rcard .rc-head a').click()); await page.waitForSelector('#main_PREMIER .art .podium, #main_PREMIER .art .stage-head, #main_PREMIER .art .card');
+    await page.evaluate(() => document.querySelector('#main_PREMIER .jpage .rcard .rc-head a').click()); await page.waitForSelector('#main_PREMIER .art .podium, #main_PREMIER .art .stage-head, #main_PREMIER .art .card');
     ok('carte -> #course/...', (await hash()).startsWith('#course/'), await hash());
     ok('édition : titre de document', (await titre()).endsWith('· Cyclisme') && (await titre()) !== 'Cyclisme', await titre());
     ok("édition : plus de fil d'Ariane (bouton retour)", (await page.$$('.crumbs')).length === 0 && await page.$eval('.cm-croix', e => e.getBoundingClientRect().width > 0));
-    await page.goBack(); await page.waitForSelector('#main_PREMIER .home'); await page.waitForTimeout(400);
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(400);
     const y1 = await page.evaluate(() => Math.round(window.scrollY));
     ok('retour -> accueil, défilement restauré', (await accueil()) && Math.abs(y1 - y0) < 40, { hash: await hash(), y0, y1 });
     // menu bas : Courses -> Épreuves -> épreuve -> coureur -> retours
@@ -381,7 +381,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('épreuve : titre', /Omloop de/.test(await titre()), await titre());
     await page.goBack(); await pret(page, '#ep-list');
     ok('retour -> liste filtrée conservée', (await hash()).includes('q=demonstration') && (await page.$eval('#ep-q', e => e.value)) === 'demonstration', await hash());
-    await page.goBack(); await pret(page, '#main_PREMIER .home');
+    await page.goBack(); await pret(page, '#main_PREMIER .jpage');
     ok('retour -> accueil (le changement de vue n\'a pas créé d\'entrée d\'historique)', await accueil(), await hash());
     // filtre en page ne pollue pas l'historique : accueil -> coureurs, filtre FRA, retour = accueil
     await page.click('#bnav a[data-nav="coureurs"]'); await pret(page, '#co-list .crow');
@@ -389,7 +389,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('filtre Français dans le hash', (await hash()).includes('nat=FRA'), await hash());
     const nFr = await page.$$eval('#co-list .crow', l => l.length), nTous = 0;
     ok('filtre Français : lignes FR seulement', (await page.$$('#co-list .crow:not(.fr)')).length === 0 && nFr > 0, nFr);
-    await page.goBack(); await pret(page, '#main_PREMIER .home');
+    await page.goBack(); await pret(page, '#main_PREMIER .jpage');
     ok("un filtre ne crée pas d'entrée d'historique", await accueil(), await hash());
     // lien profond ntfy
     await visite(page, '#course/fx-tour-test/7', '#main_PREMIER .art');
@@ -631,7 +631,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       // accueil -> fiche coureur -> ✕ = accueil
       await visite(page, '#/');
       await page.evaluate(id => go('#coureur/' + id), conf.coureur); await page.waitForSelector('#main_PREMIER .art'); await page.waitForTimeout(300);
-      await page.click('.cm-croix'); await page.waitForSelector('#main_PREMIER .home'); await page.waitForTimeout(300);
+      await page.click('.cm-croix'); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(300);
       ok('accueil -> fiche -> ✕ = accueil', ['', '#/'].includes(await hash()), await hash());
       // sous-navigation
       await visite(page, '#courses/2026');
@@ -842,13 +842,92 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const avant = erreurs.length;
     const p2c = await nouveauContexte(390, 844);
     await p2c.page.route('**/ranking.json', r => r.abort());
-    await visite(p2c.page, '#/'); await p2c.page.waitForSelector('#b-uci .errbox button');
+    await visite(p2c.page, '#classements/uci', '#main_PREMIER .errbox button');
     ok('panne du classement : message et « Réessayer »', true);
     await p2c.page.unroute('**/ranking.json');
-    await p2c.page.click('#b-uci .errbox button'); await p2c.page.waitForSelector('#b-uci .rows .row');
+    await p2c.page.click('#main_PREMIER .errbox button'); await p2c.page.waitForSelector('#main_PREMIER table, #main_PREMIER .rows .row');
     ok('après le retour du réseau, le classement s\'affiche', true);
+    await p2c.page.route('**/jours-*.json', r => r.abort());
+    await visite(p2c.page, '#/?j=2026-07-20'); await p2c.page.waitForSelector('#jour .errbox button');
+    await p2c.page.unroute('**/jours-*.json');
+    await p2c.page.click('#jour .errbox button'); await p2c.page.waitForSelector('#jour .jc');
+    ok('panne du calendrier : « Réessayer » puis le jour s\'affiche', true);
     await p2c.ctx.close();
     erreurs.length = avant;   // les erreurs provoquées exprès ne comptent pas
+  }
+
+  /* ---------- étape 3 : feuilles, retour, liens, favoris, actualisation, vue par jour ---------- */
+  if (!conf.reel && conf.socle) {
+    const avantE3 = erreurs.length;
+    const toucher = (page, sel, dx, dy) => page.evaluate(([sel, dx, dy]) => {
+      const el = document.querySelector(sel), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(20, r.height / 2);
+      const t = (X, Y) => new Touch({ identifier: 1, target: el, clientX: X, clientY: Y });
+      const ev = (n, X, Y) => el.dispatchEvent(new TouchEvent(n, { bubbles: true, cancelable: true, touches: n === 'touchend' ? [] : [t(X, Y)], changedTouches: [t(X, Y)] }));
+      ev('touchstart', x, y); for (let i = 1; i <= 8; i++) ev('touchmove', x + dx * i / 8, y + dy * i / 8); ev('touchend', x + dx, y + dy);
+    }, [sel, dx, dy]);
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await servirSocle(ctx);
+    await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
+    const page = await ctx.newPage();
+    page.on('pageerror', e => erreurs.push(`[pageerror] ${e.message}`));
+    const att = () => page.waitForTimeout(700);
+    const et = () => page.evaluate(() => ({ h: location.hash, n: window.Commun.feuilles.nombre(), lib: (document.getElementById('jb-lib') || {}).textContent }));
+    const aller = async h => { await page.goto('about:blank'); await page.goto(url(h)); await page.waitForSelector('#main .jpage, #main .pg, .fe-page .art'); await att(); };
+
+    // jour de course par étapes, glissement
+    await aller('#/?j=2026-07-08');
+    const jc = await page.$$eval('#jour .jc', l => l.map(d => d.textContent.replace(/\s+/g, ' ')));
+    ok('jour d\'une course par étapes : étape, vainqueur, lien vers la course', jc.length >= 1 && jc.some(t => /Étape \d/.test(t) && /Vainqueur/.test(t) && /Voir la course/.test(t)), jc.map(t => t.slice(0, 90)));
+    await toucher(page, '#jour', -160, 0); await att();
+    ok('glisser vers la gauche = jour suivant', (await et()).h === '#/?j=2026-07-09', await et());
+    await toucher(page, '#jour', 160, 0); await att();
+    ok('glisser vers la droite = jour précédent', (await et()).h === '#/?j=2026-07-08', await et());
+    const n0 = await page.evaluate(() => history.length);
+    await page.click('[data-d="1"]'); await att();
+    ok('› change de jour sans entrée d\'historique', (await et()).h === '#/?j=2026-07-09' && (await page.evaluate(() => history.length)) === n0);
+    await aller('#/?j=2025-02-30');
+    ok('jour impossible dans l\'adresse : aujourd\'hui', (await et()).lib === "Aujourd'hui", await et());
+
+    // lien de notification à froid puis retour ; à chaud ; retour d'Android avec le menu
+    await aller('#course/fx-tour-test/7');
+    ok('lien à froid : une feuille sur la page de fond', (await et()).n === 1 && !!(await page.$('#main .pg')), await et());
+    await page.goBack(); await att();
+    ok('retour après un lien à froid : page de fond, pas hors du site', (await et()).n === 0 && (await et()).h.startsWith('#courses'), await et());
+    await page.evaluate(() => window.ouvrirLien('#course/fx-tour-test/7')); await att();
+    ok('ouvrirLien à chaud : la feuille s\'ouvre', (await et()).n === 1 && (await et()).h === '#course/fx-tour-test/7', await et());
+    await page.evaluate(() => state.vue.page.querySelector('[data-rider]').click()); await att();
+    ok('feuilles empilées : course puis coureur', (await et()).n === 2, await et());
+    await page.goBack(); await att();
+    ok('retour : ferme la feuille du dessus seulement', (await et()).n === 1 && (await et()).h.startsWith('#course/'), await et());
+    await toucher(page, '.cm-feuille-tete', 0, 500); await page.waitForTimeout(900);
+    ok('glisser vers le bas depuis l\'en-tête ferme la fiche', (await et()).n === 0, await et());
+    await page.click('#menu-btn'); await att(); await page.goBack(); await att();
+    ok('retour avec le menu ouvert : ferme le menu, la page reste', !(await page.evaluate(() => window.Commun.menuOuvert())) && (await et()).h.startsWith('#courses'), await et());
+
+    // favoris : ajout, ordre, stockage corrompu
+    await aller('#coureur/epure-paul-19970711');
+    await page.click('.fe-etoile'); await aller('#coureurs');
+    ok('étoile : le coureur est en tête de la page Coureurs', (await page.$$eval('#main .fav-l .nm', l => l.map(a => a.textContent))).join() === 'Paul Épure');
+    for (const [nom, v] of [['illisible', '{'], ['objet', '{"a":1}'], ['entrées fausses', '[1,null,{"id":2},{"id":"x"}]']]) {
+      await page.evaluate(v => ['velo-favoris-coureurs', 'velo-favoris-equipes', 'velo-favoris-courses'].forEach(k => localStorage.setItem(k, v)), v);
+      await aller('#coureurs');
+      ok(`favoris corrompus (${nom}) : page entière, aucun favori`, (await page.$$('#main .fav')).length === 0 && (await page.$$('#co-list .crow')).length > 0);
+    }
+
+    // actualisation en panne : rien n'est perdu ; puis réussie
+    await aller('#course/fx-tour-test/7');
+    await page.evaluate(() => { state.vue.F.corps.scrollTop = 250; });
+    const lu = () => page.evaluate(() => [state.vue.page.textContent.length, Math.round(state.vue.F.corps.scrollTop)]);
+    const l0 = await lu();
+    await page.route('**/*.json', r => r.abort());
+    await page.click('.fe-actu'); await att();
+    ok('panne pendant l\'actualisation : même contenu, même défilement, message', (await lu()).join() === l0.join() && /Actualisation impossible/.test(await page.evaluate(() => document.body.textContent)), [l0, await lu()]);
+    await page.unroute('**/*.json');
+    await page.route('**/races/fx-tour-test.json', async r => { const rep = await r.fetch(), d = await rep.json(); d.name = 'Tour relu'; await r.fulfill({ json: d }); });
+    await page.click('.fe-actu'); await att();
+    ok('↻ : données relues, défilement gardé', (await page.evaluate(() => state.vue.page.querySelector('h1').textContent)).includes('Tour relu') && Math.abs((await lu())[1] - l0[1]) <= 2, await lu());
+    await ctx.close();
+    erreurs.length = avantE3;   // pannes provoquées exprès
   }
 
   await browser.close();
