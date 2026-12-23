@@ -486,6 +486,7 @@ Avant 2009 (`sources_historiques`) : hors périmètre. Rotation : `data/jours-<S
 
 `{version: 1, sport, genere, base, courses[], alertes[]}`, écrit par `run_pipeline.py` à chaque passage, réécrit seulement si le contenu (hors `genere`) change. `alertes` : une par course et par étape disputée depuis 2 jours au plus, gardée 48 h après `vu` (premier passage qui la publie) ; `{id: "<course>:<étape|F>", d, k (clé d'édition), cat, tags, profils (essentiel | francais | passionne), titre, faits[{t, texte, coureurs?, r?}], fin?, c {rider_id: rôles}, n?, lien}`.
 Étape annulée : rien ; contre-la-montre par équipes : l'équipe, jamais un coureur ; dernière étape sans général : attendre. `data/evenements_vus.json` = identifiants déjà vus (15 jours) : premier passage et `--no-notify` = rien d'annoncé, correction tardive = pas de nouvelle alerte. ntfy inchangé.
+Section `courses` (widgets de l'appli, champs ajoutés le 23/12/2026, les anciens inchangés) : `tags`, `jours` (jours de course de la fenêtre), `etapes` (total), `maillot_leader` (Jaune / Rose / Rouge), `dv` (jour du dernier résultat), `rg` {rider_id: rang} (20 premiers et Français de la dernière étape), `fin` {v, mfr, rg} (classement final d'une course par étapes finie), `podium` (championnats) ; personnes : `c` (nom de famille d'après l'identifiant, sinon nom complet) et `m` (maillot PCM Mod, sinon WorldDB ; absent si non déterminé).
 
 ## 5. Interfaces Python (contrat entre modules)
 

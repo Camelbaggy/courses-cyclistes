@@ -279,13 +279,137 @@ def _personne(ref: Optional[Dict], rang: Optional[int] = None) -> Optional[Dict]
                              "fr": True if ref.get("fr") else None, "rang": rang, "equipe": ref.get("equipe")})
 
 
-def courses_fenetre(fiches: List[Dict], a_venir: List[Dict], alias: Dict[str, str], aujourdhui: dt.date) -> List[Dict]:
+# Nom du maillot de leader des grands tours ; ailleurs « Général ».
+MAILLOT_LEADER = {"tour de france": "Jaune", "giro d italia": "Rose", "la vuelta ciclista a espana": "Rouge"}
+PCM_IMAGE = "https://pcmmod.com/img/backup_graph_element/{}.png"
+RANGS_PUBLIES = 20               # rangs publiés pour les coureurs favoris : les 20 premiers et tous les Français
+
+
+class Maillots:
+    """Adresse du maillot d'une équipe ou d'une sélection, d'après les tables publiées (mêmes règles que la page : table manuelle, code UCI de la
+    saison, nom exact ; PCM Mod puis WorldDB). Rien de deviné : plusieurs candidats ou aucun = pas de maillot."""
+
+    def __init__(self, racine: str = None, data_dir: str = DATA_DIR):
+        self.racine = os.path.join(racine or collector.RACINE, "maillots")
+        self.codes: Dict[str, set] = {}
+        for f in sorted(glob.glob(os.path.join(data_dir, "ranking*.json"))):
+            for r in (collector._load(f, {}) or {}).get("rows") or []:
+                if r.get("team") and r.get("team_code"):
+                    self.codes.setdefault(netutil.slugify(r["team"]), set()).add(r["team_code"])
+        self._lu: Dict[str, Any] = {}
+
+    def _fichier(self, rel: str) -> Any:
+        if rel not in self._lu:
+            self._lu[rel] = collector._load(os.path.join(self.racine, rel), None)
+        return self._lu[rel]
+
+    def equipe(self, nom: Optional[str], saison: int) -> Optional[str]:
+        if not nom:
+            return None
+        slug = netutil.slugify(nom)
+        liste = self._fichier(f"pcmmod/{saison}.json") or []
+        manuel = (self._fichier("pcmmod/manuel.json") or {}).get(f"{slug}-{saison}")
+        codes = self.codes.get(slug, set())
+        if manuel:
+            n, code = manuel if isinstance(manuel, list) else (manuel, None)
+            choix = [x for x in liste if x[0] == n and (not code or x[1] == code)]
+        else:
+            choix = [x for x in liste if x[1] in codes]
+            if len(choix) > 1:
+                choix = [x for x in choix if x[2] == slug]
+            if not choix and not any(x[1] in codes for x in liste):
+                choix = [x for x in liste if x[2] == slug]
+        if len(choix) == 1:
+            return PCM_IMAGE.format(choix[0][3])
+        worlddb = (self._fichier("index.json") or {}).get("equipes") or {}
+        for code, e in worlddb.items():
+            if e.get("slug") == slug and (not codes or code in codes):
+                return f"{BASE_PAGE}maillots/equipes/{code}.webp"
+        return None
+
+    def nation(self, drapeau: Optional[str]) -> Optional[str]:
+        choix = [x for x in self._fichier("pcmmod/nations.json") or [] if x[1] == drapeau]
+        return PCM_IMAGE.format(choix[0][2]) if len(choix) == 1 else None
+
+
+def nom_court(nom: str, rider_id: Optional[str]) -> str:
+    """Nom de famille d'après l'identifiant UCI (« nom-prenom-AAAAMMJJ ») ; sans correspondance exacte, le nom complet."""
+    mots = (nom or "").split()
+    base = (rider_id or "").rsplit("-", 1)[0]
+    for k in range(1, len(mots)):
+        if netutil.slugify(" ".join(mots[k:] + mots[:k])) == base:
+            return " ".join(mots[k:])
+    return nom
+
+
+def _coureur_course(race: Dict, ref: Optional[Dict], maillots: Optional[Maillots], rang: Optional[int] = None) -> Optional[Dict]:
+    """Personne d'une ligne de widget : _personne + nom court (`c`) et maillot (`m`). `ref` = entrée du calendrier par jour."""
+    p = _personne(ref, rang)
+    if not p:
+        return None
+    if not p.get("equipe"):
+        p["c"] = nom_court(p["n"], p.get("id"))
+    if maillots and race:
+        saison = (collector._date(race.get("start_date")) or dt.date.today()).year
+        if p.get("equipe"):
+            m = maillots.equipe(p["n"], saison)
+        else:
+            equipe = ((race.get("riders") or {}).get(p.get("id")) or {}).get("team")
+            m = maillots.equipe(equipe, saison)
+            # championnat entre sélections : tenue nationale (les championnats nationaux se courent sous les maillots des équipes)
+            n = _norme(race.get("name"))
+            if not m and race.get("category") == "Champ." and n.startswith(("championnats du monde", "championnats d europe", "jeux olympiques")):
+                m = maillots.nation(p.get("nat"))
+        if m:
+            p["m"] = m
+    return p
+
+
+def _rangs(rows: List[Dict], riders: Dict) -> Dict[str, int]:
+    return {r["rider_id"]: r["rank"] for r in rows or [] if r.get("rider_id") and isinstance(r.get("rank"), int)
+            and (r["rank"] <= RANGS_PUBLIES or (riders.get(r["rider_id"]) or {}).get("is_french"))}
+
+
+def detail_course(race: Dict, etape: Optional[str], maillots: Optional[Maillots]) -> Dict:
+    """Compléments d'une course d'après sa fiche : rangs de la dernière étape courue (`rg`), classement final d'une course par étapes finie
+    (`fin`), podium d'un championnat."""
+    riders = race.get("riders") or {}
+    multi = race.get("race_type") == "stage_race"
+    st = next((s for s in race.get("stages") or [] if multi and uci.ref_etape(s) == etape), None) if multi \
+        else next(iter(race.get("stages") or []), None)
+    res = (st or {}).get("results") or {}
+    rows = res.get("stage") or ([] if multi else (race.get("final") or {}).get("stage") or [])
+    sortie: Dict[str, Any] = {}
+    jour = lambda row: {"id": row["rider_id"], "n": (riders.get(row["rider_id"]) or {}).get("name"),
+                        "f": (riders.get(row["rider_id"]) or {}).get("flag"),
+                        "fr": 1 if (riders.get(row["rider_id"]) or {}).get("is_french") else None}
+    if st is not None and not uci.est_ttt(st):
+        sortie["rg"] = _rangs(rows, riders)
+        if race.get("category") == "Champ." and not multi:
+            pod = [_coureur_course(race, jour({"rider_id": rid}), maillots, rg) for rg, rid, _ in _podium(race, rows)]
+            sortie["podium"] = [p for p in pod if p]
+    if multi and race.get("status") == "finished" and st is not None and \
+            etape == uci.ref_etape(race["stages"][collector._derniere_disputee(race)]):
+        gc = collector._gc_vainqueur(race, True)
+        v = next((r for r in gc if r.get("rank") == 1 and r.get("rider_id") in riders), None)
+        fr = min((r for r in gc if isinstance(r.get("rank"), int) and (riders.get(r.get("rider_id")) or {}).get("is_french")),
+                 key=lambda r: r["rank"], default=None)
+        if v:
+            fin = {"v": _coureur_course(race, jour(v), maillots, 1),
+                   "mfr": _coureur_course(race, jour(fr), maillots, fr["rank"]) if fr else None, "rg": _rangs(gc, riders)}
+            sortie["fin"] = {x: y for x, y in fin.items() if y}
+    return {x: y for x, y in sortie.items() if y}
+
+
+def courses_fenetre(fiches: List[Dict], a_venir: List[Dict], alias: Dict[str, str], aujourdhui: dt.date,
+                    maillots: Optional[Maillots] = None) -> List[Dict]:
     """Section `courses` : calendrier par jour (collector.construire_jours) de J-3 à J+8, une entrée par course."""
     du = (aujourdhui - dt.timedelta(days=AVANT_JOURS)).isoformat()
     au = (aujourdhui + dt.timedelta(days=APRES_JOURS)).isoformat()
     iso = aujourdhui.isoformat()
     metas: Dict[str, Dict] = {}
     jours: Dict[str, List[tuple]] = {}
+    par_id = {r.get("id"): r for r in fiches}
     for annee in range(int(du[:4]), int(au[:4]) + 1):
         doc = collector.construire_jours(annee, fiches, a_venir, aujourdhui)
         metas.update(doc["courses"])
@@ -304,18 +428,29 @@ def courses_fenetre(fiches: List[Dict], a_venir: List[Dict], alias: Dict[str, st
         c: Dict[str, Any] = {"k": cle_course(m.get("n"), m.get("p"), alias), "id": None if m.get("av") else rid, "n": m.get("n"),
                              "cat": m.get("cat"), "classe": m.get("cl"), "pays": m.get("f"), "du": m.get("d"), "au": m.get("a"),
                              "type": "etapes" if m.get("e") else "jour", "s": etat}
+        fiche = par_id.get(rid) or {}
+        tags = tags_course(m.get("n"), m.get("cat"))
+        if tags:
+            c["tags"] = tags
+        if _norme(m.get("n")) in MAILLOT_LEADER:
+            c["maillot_leader"] = MAILLOT_LEADER[_norme(m.get("n"))]
+        if m.get("e") and fiche.get("stages_total"):
+            c["etapes"] = fiche["stages_total"]
+        c["jours"] = sorted({d for d, x in lot if x.get("st") != "annule"})   # jours de course de la fenêtre
         if e.get("s"):
             c["etape"] = collector._plein({"n": e["s"], "d": date, "type": e.get("t"), "depart": e.get("de"), "arrivee": e.get("vers")})
         if finis:
-            c["v"] = _personne(e.get("v"))
-            c["gc"] = _personne(e.get("lg"))
-            c["mfr"] = _personne(e.get("fr"), (e.get("fr") or {}).get("rg"))
+            c["dv"] = date                                                    # jour du dernier résultat
+            c["v"] = _coureur_course(fiche, e.get("v"), maillots)
+            c["gc"] = _coureur_course(fiche, e.get("lg"), maillots)
+            c["mfr"] = _coureur_course(fiche, e.get("fr"), maillots, (e.get("fr") or {}).get("rg"))
+            c.update(detail_course(fiche, e.get("s"), maillots))
         sortie.append({x: y for x, y in c.items() if y not in (None, "")})
     return sorted(sortie, key=lambda c: (c.get("du") or "", c["n"], c.get("id") or ""))
 
 
 def construire(fiches: List[Dict], a_venir: List[Dict], memoire: Optional[Dict], maintenant: dt.datetime,
-               alias: Optional[Dict[str, str]] = None, muet: bool = False) -> tuple:
+               alias: Optional[Dict[str, str]] = None, muet: bool = False, maillots: Optional[Maillots] = None) -> tuple:
     """(document, mémoire). Pure. `memoire` None = premier passage : tout est noté comme vu, rien n'est annoncé."""
     alias = alias or {}
     premier = memoire is None
@@ -333,7 +468,7 @@ def construire(fiches: List[Dict], a_venir: List[Dict], memoire: Optional[Dict],
                 a = alerte_etape(race, idx, alias, aujourdhui)
                 if a:
                     candidats.append(a)
-    courses = courses_fenetre(fiches, a_venir, alias, aujourdhui)
+    courses = courses_fenetre(fiches, a_venir, alias, aujourdhui, maillots)
     for c in courses:
         rid = c.get("id") or f"av-{netutil.slugify(c['n'])}-{c.get('du')}"
         a = alerte_rappel({"n": c["n"], "d": c.get("du"), "cat": c.get("cat"), "p": c["k"].rsplit("|", 1)[-1] if c.get("k") else None},
@@ -366,7 +501,8 @@ def ecrire(data_dir: str = DATA_DIR, maintenant: Optional[dt.datetime] = None, m
         a_venir += [u for u in (collector._load(f, {}) or {}).get("upcoming") or [] if u not in a_venir]
     chemin_vus = os.path.join(data_dir, "evenements_vus.json")
     alias = collector.charger_alias(os.path.join(collector.RACINE, "alias_courses.json"))
-    doc, memoire = construire(fiches, a_venir, collector._load(chemin_vus, None), maintenant, alias, muet)
+    doc, memoire = construire(fiches, a_venir, collector._load(chemin_vus, None), maintenant, alias, muet,
+                             Maillots(data_dir=data_dir))
     taille = len(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
     if taille > TAILLE_MAX:
         print(f"[WARN] evenements.json : {taille} octets, au-delà des {TAILLE_MAX} lus par le serveur")
@@ -451,6 +587,23 @@ def _tests() -> None:
     doc, _ = construire([], avenir, {"vus": {}}, t(5, 18))
     assert doc["courses"][0]["s"] == "A" and "id" not in doc["courses"][0]
     assert doc["alertes"][0]["faits"] == [{"t": "rappel", "texte": "Départ le 6 juillet"}] and "lien" not in doc["alertes"][0]
+
+    # compléments des widgets : rangs, classement final, podium de championnat, nom court, maillots
+    w = courses_fenetre([tour], [], {}, t(5).date())[0]
+    assert w["maillot_leader"] == "Jaune" and w["dv"] == "2027-07-05" and "grand_tour" in w["tags"]
+    assert w["fin"]["v"]["id"] == "a" and w["fin"]["mfr"]["rang"] == 1 and w["fin"]["rg"]["a"] == 1 and w["rg"] == {"c": 1, "b": 2}
+    champ = dict(jour, name="Championnats du monde", category="Champ.")
+    w = courses_fenetre([champ], [], {}, t(5).date())[0]
+    assert [p["rang"] for p in w["podium"]] == [1, 2, 3]
+    assert nom_court("Wout Van Aert", "van-aert-wout-19940915") == "Van Aert" and nom_court("Lenny Sydney Martinez", "martinez-lenny-sydney-20030711") == "Martinez"
+    assert nom_court("Paul Essai", "a") == "Paul Essai"
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "pcm", "maillots", "pcmmod"))
+        collector._dump(os.path.join(d, "pcm", "maillots", "pcmmod", "2027.json"), [["Equipe Une", "AAA", "equipe-une", 7], ["Autre", "BBB", "autre", 8]])
+        collector._dump(os.path.join(d, "ranking.json"), {"rows": [{"team": "Autre nom UCI", "team_code": "BBB"}]})
+        m = Maillots(os.path.join(d, "pcm"), d)
+        assert m.equipe("Équipe Une", 2027) == PCM_IMAGE.format(7) and m.equipe("Autre nom UCI", 2027) == PCM_IMAGE.format(8)
+        assert m.equipe("Inconnue", 2027) is None and m.equipe(None, 2027) is None
 
     with tempfile.TemporaryDirectory() as d:
         os.makedirs(os.path.join(d, "races"))
