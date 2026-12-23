@@ -2,9 +2,8 @@
 """Captures d'écran de index.html (encyclopédie : accueil, courses, épreuves, éditions, équipes, coureurs, classements, recherche).
 
 Sert un dossier en local (http.server, port libre, dans un thread) puis pilote Chromium avec Playwright (Node via NODE_PATH).
-Chaque page est capturée à 390 px (mobile, suffixe -m) et 1024 px (suffixe -d), en thème sombre ; une passe en préférence système
-claire (suffixe -c, 390 px, quelques pages + l'accueil à 1024 px) et des contrôles de thème (fond, bouton auto/clair/sombre, contraste
-des jetons) complètent le jeu (hors --reel) ; le script journalise les erreurs console,
+Chaque page est capturée à 390 px (mobile, suffixe -m) et 1024 px (suffixe -d), thème sombre (seul thème) ; des contrôles (couleurs et contraste des jetons, menu du socle commun et son
+repli, groupes repliables, onglets, zones tactiles) complètent le jeu (hors --reel) ; le script journalise les erreurs console,
 détecte tout débordement horizontal, vérifie la navigation arrière, l'ancienne URL ?archive= et les zones tactiles de la barre du bas.
 
     python tools/apercu.py <dossier_de_sortie> [--data tools/fixtures/data]            # jeu fictif (par défaut)
@@ -30,6 +29,7 @@ NODE_PATH = "/opt/node-tools/node_modules"
 # Script Node (Playwright). Reçoit sa configuration en JSON dans APERCU_CONF.
 SCRIPT_NODE = r"""
 const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
 const conf = JSON.parse(process.env.APERCU_CONF);
 const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"><rect width="40" height="28" fill="#94a3b8"/><rect y="9" width="40" height="10" fill="#e2e8f0"/></svg>';
 (async () => {
@@ -38,8 +38,14 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   const browser = await chromium.launch(opts);
   const sortie = conf.sortie;
   const erreurs = [], debord = [], echecs = [];
-  const nouveauContexte = async (w, h, schema) => {
+  // socle commun (dépôt coupes-europe, --socle) : servi à la place de /coupes-europe/commun/v1/ ; `sansSocle` : absent (repli)
+  const servirSocle = async (ctx, sansSocle) => ctx.route('**/coupes-europe/commun/v1/*', r => {
+    const nom = new URL(r.request().url()).pathname.split('/').pop(), f = conf.socle && !sansSocle ? path.join(conf.socle, nom) : null;
+    return r.fulfill({ status: 200, contentType: nom.endsWith('.css') ? 'text/css' : 'text/javascript', body: f && fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '' });
+  });
+  const nouveauContexte = async (w, h, schema, sansSocle) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: schema || 'dark' });
+    await servirSocle(ctx, sansSocle);
     await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
     await ctx.route('https://pcmmod.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect x="22" y="7" width="213" height="242" fill="#e11d48"/></svg>' }));
     const page = await ctx.newPage();
@@ -103,7 +109,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ['09d-equipe-movistar-historique', '#equipe/Q6175', { qtab: 'historique' }],
       ['09e-equipe-movistar-palmares', '#equipe/Q6175', { qtab: 'palmares' }],
       ['10-equipes-2025', '#equipes/2025', {}],
-      ['11-coureur-merlier-equipes', '#coureur/' + conf.coureur2, { onglet: 'parcours' }],
+      ['11-coureur-merlier-equipes', '#coureur/' + conf.coureur2, { onglet: 'carriere' }],
     ] : [
       ['01-accueil', '#/', { defile: true }],
       ['02a-courses-resultats', '#courses/2026', {}],
@@ -132,7 +138,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ['05k-equipe-introuvable', '#equipe/inconnue-2024', {}],
       ['05l-edition-participants-cliquables', '#course/fx-a24-tour-hc', { sub: 'participants' }],
       ['05n-edition-participants-effectifs', '#course/fx-a24-tour-hc', { sub: 'participants', tous: true }],
-      ['05m-coureur-parcours-frise', '#coureur/epure-paul-19970711', { onglet: 'parcours' }],
+      ['05m-coureur-parcours-frise', '#coureur/epure-paul-19970711', { onglet: 'carriere' }],
       ['06a-coureurs-liste', '#coureurs', {}],
       ['06b-coureurs-francais-filtre', '#coureurs?nat=FRA', {}],
       ['06c-coureurs-vue-francais', '#coureurs?vue=francais', {}],
@@ -176,72 +182,142 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   await parcours(390, 844, '-m');
   await parcours(1024, 800, '-d');
 
-  /* ---------- thème clair : captures (suffixe -c) et contrôles ---------- */
-  if (!conf.reel) {
-    const EPC = '#epreuve/' + encodeURIComponent(conf.epreuve);
-    const clair = [
-      ['c01-accueil', '#/', { defile: true }], ['c02-courses', '#courses/2026', {}], ['c03-epreuve', EPC, {}],
-      ['c03b-courses-archive', '#courses/2024', {}], ['c04-edition', '#course/fx-a24-tour-hc', {}], ['c05-coureur', '#coureur/' + conf.coureur, {}],
-      ['c06-equipe', '#equipe/Q99900110', {}], ['c07-classements-uci', '#classements/uci', {}],
-    ];
-    for (const [w, h, suf, liste] of [[390, 844, '-c', clair], [1024, 800, '-c', [['c01-accueil-d', '#/', { defile: true }]]]]) {
-      const { ctx, page } = await nouveauContexte(w, h, 'light');
-      for (const [nom, hash, o] of liste) {
-        try { await visite(page, hash); await cap(page, nom, w === 390 ? suf : '', o); }
-        catch (e) { echecs.push(`capture ${nom}: ${e.message}`); console.log('ECHEC capture', nom, e.message); }
-      }
-      await ctx.close();
-    }
-    const lum = (page) => page.evaluate(() => {
-      const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g).map(Number);
-      const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
-      return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]);
+  /* ---------- thème sombre seul, couleur du sport, menu, groupes repliables, zones tactiles ---------- */
+  {
+    const { ctx, page } = await nouveauContexte(390, 844, 'light');
+    await visite(page, '#/');
+    const t = await page.evaluate(() => {
+      const c = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      const rgb = v => { const e = document.createElement('i'); e.style.color = v; document.body.appendChild(e); const m = getComputedStyle(e).color.match(/[\d.]+/g).map(Number); e.remove(); return m; };
+      const lum = v => { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; const [r, g, b] = rgb(v); return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+      const paires = [['--tx', '--bg'], ['--tx2', '--s1'], ['--tx3', '--s1'], ['--tx3', '--s2'], ['--accent', '--bg'], ['--accent', '--s1'], ['--accent', '--s2'], ['--on-accent', '--accent'], ['--fr', '--s1']]
+        .map(([a, b]) => [a, b, Math.round(ratio(c(a), c(b)) * 10) / 10]);
+      const cats = ['--c-wt', '--c-pro', '--c-fdj', '--c-1', '--c-2', '--c-ch'].map(a => ['#fff', a, Math.round(ratio('#fff', c(a)) * 10) / 10]);
+      return { bg: getComputedStyle(document.body).backgroundColor, accent: c('--accent'), jetons: paires.concat(cats), th: document.documentElement.dataset.theme || null,
+        btn: !!document.getElementById('theme-btn'), meta: document.querySelector('meta[name="theme-color"]').content, corps: getComputedStyle(document.body).fontSize,
+        ombres: [...document.querySelectorAll('.card, .tile, .une')].filter(e => getComputedStyle(e).boxShadow !== 'none').length };
     });
-    const fond = async (schema) => { const { ctx, page } = await nouveauContexte(390, 844, schema); await visite(page, '#/'); const l = await lum(page); await ctx.close(); return l; };
-    const lc = await fond('light'), ls = await fond('dark');
-    ok('thème : préférence claire -> fond clair', lc > 0.8, lc);
-    ok('thème : préférence sombre -> fond sombre', ls < 0.1, ls);
-    {
-      const { ctx, page } = await nouveauContexte(390, 844, 'light');
-      await visite(page, '#/');
-      const etat = () => page.evaluate(() => ({ t: document.documentElement.dataset.theme || null, al: document.getElementById('theme-btn').getAttribute('aria-label'), meta: document.querySelector('meta[name="theme-color"]').content }));
-      const e0 = await etat();
-      ok('thème : bouton en auto au départ', e0.t === null && /automatique/.test(e0.al) && e0.meta === '#f4f6f9', e0);
-      await page.click('#theme-btn');
-      const e1 = await etat(); const l1 = await lum(page);
-      ok('thème : 1er clic = clair forcé', e1.t === 'light' && /clair/.test(e1.al) && l1 > 0.8, [e1, l1]);
-      await page.click('#theme-btn');
-      const e2 = await etat(); const l2 = await lum(page);
-      ok('thème : 2e clic = sombre forcé (système clair)', e2.t === 'dark' && /sombre/.test(e2.al) && l2 < 0.1 && e2.meta === '#0a0e15', [e2, l2]);
-      await page.reload(); await pret(page);
-      const e3 = await etat(); const l3 = await lum(page);
-      ok('thème : le choix survit au rechargement', e3.t === 'dark' && l3 < 0.1, [e3, l3]);
-      await page.click('#theme-btn');
-      const e4 = await etat(); const st = await page.evaluate(() => localStorage.getItem('theme'));
-      ok('thème : 3e clic = retour en auto', e4.t === null && st === null && /automatique/.test(e4.al), [e4, st]);
-      const larg = await page.evaluate(() => { const r = document.getElementById('theme-btn').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
-      ok('thème : bouton >= 40 px', larg[0] >= 40 && larg[1] >= 40, larg);
-      // contraste WCAG des jetons dans chaque thème
-      for (const th of ['light', 'dark']) {
-        const echs = await page.evaluate((th) => {
-          document.documentElement.dataset.theme = th;
-          const cs = getComputedStyle(document.documentElement);
-          const p = document.createElement('i'); document.body.appendChild(p);
-          const rgb = (v) => { p.style.color = v; const m = getComputedStyle(p).color.match(/[\d.]+/g).map(Number); return m; };
-          const jeton = (n) => rgb(cs.getPropertyValue(n).trim());
-          const L = (c) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
-          const cr = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-          const mauvais = [];
-          for (const t of ['--tx', '--tx2', '--tx3', '--accent']) for (const f of ['--bg', '--s1', '--s2']) { const c = cr(jeton(t), jeton(f)); if (c < 4.5) mauvais.push(`${t} sur ${f} = ${c.toFixed(2)}`); }
-          for (const f of ['--c-wt', '--c-pro', '--c-fdj', '--c-1', '--c-2', '--c-ch']) { const c = cr([255, 255, 255], jeton(f)); if (c < 4.5) mauvais.push(`#fff sur ${f} = ${c.toFixed(2)}`); }
-          { const c = cr(jeton('--on-accent'), jeton('--accent')); if (c < 4.5) mauvais.push(`--on-accent sur --accent = ${c.toFixed(2)}`); }
-          p.remove(); delete document.documentElement.dataset.theme;
-          return mauvais;
-        }, th);
-        ok(`thème ${th} : contraste des jetons >= 4,5`, echs.length === 0, echs);
+    ok('thème sombre seul, même en préférence claire ; plus de bouton de thème', t.bg === 'rgb(11, 15, 23)' && !t.th && !t.btn && t.meta === '#0b0f17', t);
+    ok('couleur du sport jaune, corps 16 px, cartes sans ombre', t.accent === '#ffd21f' && t.corps === '16px' && t.ombres === 0, t);
+    ok('contraste WCAG des jetons >= 4,5', t.jetons.every(x => x[2] >= 4.5), t.jetons);
+    await ctx.close();
+  }
+  if (conf.socle) {
+    for (const w of [390, 1024]) {
+      const { ctx, page } = await nouveauContexte(w, 844);
+      for (const h of ['#/', '#coureur/' + conf.coureur]) {
+        await visite(page, h); await page.waitForTimeout(300);
+        const b = await page.$eval('#menu-btn', e => { const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), cache: e.hidden, lien: !document.getElementById('lien-foot').hidden }; });
+        ok(`${w} ${h} : bouton ☰ à gauche (>= 44 px), lien de repli caché, plus de pastille ⚽`, !b.cache && !b.lien && b.w >= 44 && b.h >= 44 && b.x < 200 && !(await page.evaluate(() => /⚽/.test(document.querySelector('header.top').textContent))), b);
       }
+      await page.click('#menu-btn'); await page.waitForTimeout(350);
+      const m = await page.evaluate(() => { const d = document.getElementById('cm-tiroir'); return { ouvert: window.Commun.menuOuvert(), txt: d.textContent, ici: (d.querySelector('[aria-current="page"]') || {}).textContent, foot: (d.querySelector('[data-cm-sport="foot"]') || {}).href }; });
+      ok(`${w} : tiroir avec les deux sports, Cyclisme surligné`, m.ouvert && /Football/.test(m.txt) && /Cyclisme/.test(m.ici || '') && /\/coupes-europe\/$/.test(m.foot || ''), m);
+      if (w === 390) await cap(page, '12-menu', '-m', { plein: false });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+      ok(`${w} : Échap ferme le menu, focus rendu au bouton`, await page.evaluate(() => !window.Commun.menuOuvert() && document.activeElement.id === 'menu-btn'));
       await ctx.close();
     }
+  } else console.log('INFO  socle commun introuvable (--socle) : menu non essayé, repli seulement');
+  {
+    const { ctx, page } = await nouveauContexte(390, 844, 'dark', true);   // socle absent : la page reste entière
+    await visite(page, '#/');
+    const r = await page.evaluate(() => { const a = document.getElementById('lien-foot'); return { btn: document.getElementById('menu-btn').hidden, lien: !a.hidden && a.getBoundingClientRect().height, href: a.getAttribute('href'), corps: !!document.querySelector('#main .home') }; });
+    ok('sans le socle : ☰ caché, lien vers le football, page utilisable', r.btn && r.lien >= 44 && r.href === '/coupes-europe/' && r.corps, r);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    const etat = sel => page.$$eval(sel, l => l.map(d => ({ n: d.querySelector('summary span').textContent, o: d.open })));
+    await visite(page, conf.reel ? '#courses/2024' : '#courses/2024', '#main .grp-d');
+    const mois = await etat('#main details.mois');
+    ok('courses : groupées par mois, un seul mois ouvert', mois.length > 0 && mois.filter(x => x.o).length === 1, mois);
+    await visite(page, '#courses/2024?cat=WT', '#main .pg');
+    ok('courses filtrées : les mois avec résultat sont ouverts', (await etat('#main details.mois')).every(x => x.o));
+    await visite(page, '#coureurs?vue=francais', '#main .fr-vue');
+    const fr = () => page.$$eval('#main .fr-vue .fr-card', l => l.filter(e => !e.closest('details.nc') && e.offsetParent).length);
+    const n10 = await fr(), plus = await page.$('[data-grp="fr-cl"]');
+    ok('Français : 10 puis « Voir plus »', n10 <= 10 && (!plus || n10 === 10), n10);
+    if (plus) { await plus.click(); await page.waitForTimeout(200); ok('Français : « Voir plus » montre la suite', (await fr()) > 10, await fr()); }
+    await visite(page, '#coureur/' + conf.coureur, '#main .art');
+    await page.click('#rtabs [data-rtab="palmares"]');
+    const pal = await etat('#rcontent details.grp-d');
+    ok('palmarès coureur : une année ouverte', pal.length > 0 && pal.filter(x => x.o).length === 1, pal);
+    await page.click('[data-action="pal-vic"]');
+    ok('palmarès filtré : les années avec résultat sont ouvertes', (await etat('#rcontent details.grp-d')).every(x => x.o));
+    await page.click('[data-action="pal-vic"]');
+    await page.click('#rtabs [data-rtab="carriere"]');
+    const lignes = () => page.$$eval('#rcontent .tbl-wrap:first-of-type tbody tr, #rcontent .pg .tbl-wrap tbody tr', l => l.length);
+    const uci = await page.evaluate(() => (state.cr.ent.historique_uci || []).length);
+    if (uci) {
+      const l10 = await page.$$eval('#rcontent .pg .tbl-wrap', l => l[0].querySelectorAll('tbody tr').length);
+      ok('historique UCI : graphique et 10 lignes au plus', (await page.$$('#rcontent svg.spark')).length === 1 && l10 === Math.min(10, uci), [l10, uci]);
+      const b = await page.$('[data-grp="uci"]');
+      if (b) { await b.click(); ok('historique UCI : « Voir plus » montre tout', (await page.$$eval('#rcontent .pg .tbl-wrap', l => l[0].querySelectorAll('tbody tr').length)) === uci); }
+    }
+    await visite(page, '#equipes', '#eq-list .grp-d');
+    const eq = await etat('#eq-list details');
+    ok('équipes : groupées par niveau, un groupe ouvert', eq.length > 1 && eq.filter(x => x.o).length === 1, eq);
+    ok('équipes : tous les groupes réunis = le compteur', await page.evaluate(() => document.querySelectorAll('#eq-list .crow').length === parseInt(document.getElementById('eq-count').textContent.replace(/\D/g, ''), 10)));
+    await page.fill('#eq-q', 'a'); await page.waitForTimeout(400);
+    ok('équipes : la recherche ouvre les groupes qui ont un résultat', (await etat('#eq-list details')).every(x => x.o));
+    for (const [h, sel] of [['#coureur/' + conf.coureur, '#rtabs .subtab'], [conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc', '#subtabs .subtabs .subtab'], [conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', '#qtabs .subtab']]) {
+      await visite(page, h, '#main .art'); await page.waitForTimeout(300);
+      const n = await page.$$eval(sel, l => l.map(x => x.textContent));
+      ok(`${h} : 5 onglets au plus`, n.length > 0 && n.length <= 5, n);
+    }
+    await visite(page, '#classements/fdj', '#main .pg');
+    const noms = await page.$$eval('#main .tbl-rank td.tl', l => l.map(td => td.firstChild.textContent.trim()));
+    ok('FDJ United Series : noms en casse normale, sans lien', noms.every(n => n !== n.toUpperCase()) && (await page.$$('#main .tbl-rank a')).length === 0, noms.slice(0, 4));
+    ok('noms : particules et composés', await page.evaluate(() => ['Jon BARRENETXEA GOLZARRI', 'Mathieu VAN DER POEL', 'Ben O\'CONNOR', 'Brandon McNULTY', 'Jean-Pierre DRUCKER', 'Arvid DE KLEIJN', 'Søjberg Rasmus PEDERSEN'].map(casseNom).join('|')
+      === "Jon Barrenetxea Golzarri|Mathieu Van der Poel|Ben O'Connor|Brandon McNulty|Jean-Pierre Drucker|Arvid De Kleijn|Søjberg Rasmus Pedersen"));
+    await visite(page, conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', '#main .art');
+    ok('article d\'équipe : liens et codes sous les onglets', await page.evaluate(() => { const i = document.querySelector('#main .infobox'), t = document.getElementById('qcontent'); return !i || i.getBoundingClientRect().top > t.getBoundingClientRect().top; }));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    await visite(page, '#/');
+    const t = await page.evaluate(() => {   // chrono par équipes : même règle que uci.podium_ttt
+      const R = { a: { team: 'Équipe Une' }, b: {}, c: { team: 'France' }, d: {} }, l = (rider_id, rank, time_s) => ({ rider_id, rank, time_s });
+      const L = [l('a', 1, 3600), l('b', null, 3600), l('c', 2, 3610), l('d', null, 3610), l('b', 3, 3620)];
+      return JSON.stringify(podiumTTT(L, R, 3));
+    });
+    ok('chrono par équipes : trois équipes, sans libellé = null', t === JSON.stringify([{ rank: 1, name: 'Équipe Une' }, { rank: 2, name: 'France' }, { rank: 3, name: null }]), t);
+    await page.evaluate(() => { state.index.latest[1].winner = { name: 'Équipe Inconnue', equipe: true }; routeur({ garder: true }); });
+    await page.waitForTimeout(900);
+    const w = await page.$$eval('#main .rcard .winner-line', l => { const e = l.find(x => x.textContent.includes('Équipe Inconnue')); return e ? { a: e.querySelectorAll('a').length, f: e.querySelectorAll('.flag').length } : null; });
+    ok('accueil : équipe victorieuse sans lien coureur ni drapeau vide', !!w && w.a === 0 && w.f === 0, w);
+    if (conf.reel) {
+      await visite(page, '#courses/2012', '#main .pg');
+      await visite(page, '#course/uci-45580', '#main .art'); await page.waitForTimeout(1500);
+      const pod = await page.$$eval('#podium-slot .pod .nm', l => l.map(e => e.textContent.trim()));
+      ok('Mondiaux par équipes 2012 : podium d\'équipes', pod.join('|') === 'Omega Pharma-Quickstep|BMC Racing Team|ORICA GreenEDGE', pod);
+      await visite(page, '#course/uci-45053/1', '#main .art'); await page.waitForTimeout(1500);
+      const v = await page.$eval('#main .stage-head .sc-win', e => e.textContent.replace(/\s+/g, ' ').trim());
+      ok('Tirreno 2012, étape 1 : l\'équipe est le vainqueur', v.includes('Greenedge Cycling Team'), v);
+    }
+    await ctx.close();
+  }
+  for (const w of [360, 390]) {   // zones tactiles : hauteur de l'élément ou de sa zone étendue (::after) >= 44 px
+    const { ctx, page } = await nouveauContexte(w, 844);
+    const petites = [];
+    for (const [h, onglet] of [['#/'], ['#courses'], ['#courses?vue=avenir'], ['#courses/epreuves'], ['#classements/uci'], ['#classements/fdj'], ['#coureurs'], ['#coureurs?vue=francais'], ['#equipes'], ['#recherche/martin'],
+      ['#coureur/' + conf.coureur], ['#coureur/' + conf.coureur, '#rtabs [data-rtab="stats"]'], ['#coureur/' + conf.coureur, '#rtabs [data-rtab="carriere"]'], ['#epreuve/' + encodeURIComponent(conf.epreuve)],
+      [conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc'], [conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110']]) {
+      await visite(page, h); await page.waitForTimeout(250);
+      if (onglet) { const b = await page.$(onglet); if (b) await b.click(); await page.waitForTimeout(250); }
+      const p = await page.evaluate(() => [...document.querySelectorAll('header.top a, header.top button, .bnav a, #main a[href], #main button, #main summary, #main select, #main input')]
+        .filter(e => e.getClientRects().length && !e.closest('.credit, .src-page p, details:not([open]) > :not(summary)') && getComputedStyle(e).visibility !== 'hidden')
+        .map(e => { const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); let h = Math.max(r.height, a.position === 'absolute' ? parseFloat(a.height) || 0 : 0);
+          const s = e.matches('.stretch') && e.closest('.lk'); if (s) h = Math.max(h, s.getBoundingClientRect().height);
+          return { h: Math.round(h), quoi: (e.className || e.tagName) + ' ' + (e.textContent || '').trim().slice(0, 25) }; })
+        .filter(x => x.h < 43.5));
+      if (p.length) petites.push([h, onglet || '', p.length, p.slice(0, 4)]);
+    }
+    ok(`${w} px : zones tactiles d'au moins 44 px`, !petites.length, petites);
+    await ctx.close();
   }
 
   /* ---------- navigation, retour arrière, anciennes URL (mobile) ---------- */
@@ -251,7 +327,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const accueil = async () => ['', '#/'].includes(await hash());
     const titre = () => page.title();
     await visite(page, '#/');
-    ok('accueil : titre', (await titre()) === 'Courses cyclistes', await titre());
+    ok('accueil : titre', (await titre()) === 'Cyclisme', await titre());
     // accueil refondu (étape 4a) : bandeau, résumés repliés, maillots + crédit, tuiles de compteurs
     await page.waitForTimeout(900);
     ok('accueil : bandeau « À la une » présent', (await page.$$('#main .home .une')).length === 1);
@@ -280,8 +356,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const y0 = await page.evaluate(() => Math.round(window.scrollY));
     await page.evaluate(() => document.querySelector('#main .home .rcard .rc-head a').click()); await page.waitForSelector('#main .art .podium, #main .art .stage-head, #main .art .card');
     ok('carte -> #course/...', (await hash()).startsWith('#course/'), await hash());
-    ok('édition : titre de document', (await titre()).endsWith('· Courses cyclistes') && (await titre()) !== 'Courses cyclistes', await titre());
-    ok("édition : fil d'Ariane", (await page.$$eval('.crumbs a', l => l.map(a => a.textContent))).join('>') .startsWith('Accueil>Courses'), await page.$$eval('.crumbs a', l => l.map(a => a.textContent)));
+    ok('édition : titre de document', (await titre()).endsWith('· Cyclisme') && (await titre()) !== 'Cyclisme', await titre());
+    ok("édition : plus de fil d'Ariane (bouton retour)", (await page.$$('.crumbs')).length === 0 && await page.$eval('#back-btn', e => e.getBoundingClientRect().width > 0));
     await page.goBack(); await page.waitForSelector('#main .home'); await page.waitForTimeout(400);
     const y1 = await page.evaluate(() => Math.round(window.scrollY));
     ok('retour -> accueil, défilement restauré', (await accueil()) && Math.abs(y1 - y0) < 40, { hash: await hash(), y0, y1 });
@@ -357,7 +433,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await visite(page, '#equipe/zzz-2024', '#main .pg');
     ok('équipe inconnue : message propre', (await page.$eval('#main', e => e.textContent)).includes('introuvable'));
     await visite(page, '#equipes', '#eq-list .crow');
-    await page.click('#eq-list a.crow'); await pret(page, '#main .art');
+    await page.click('#eq-list details[open] a.crow'); await pret(page, '#main .art');
     ok('liste des équipes -> article', (await hash()).startsWith('#equipe/'), await hash());
     await visite(page, '#course/fx-a24-tour-hc', '#main .art');
     await page.waitForTimeout(400);
@@ -400,7 +476,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ok('équipe : la saison choisie est celle du sélecteur', await page.$eval('#eq-an', e => e.options[e.selectedIndex].text === 'Saison ' + new URLSearchParams(location.hash.split('?')[1]).get('s')));
       await visite(page, '#equipe/Q99900100', '#main .art');
       await page.click('#qtabs [data-qtab="palmares"]'); await page.waitForTimeout(250);
-      const pal = await page.evaluate(() => ({ cartes: document.querySelectorAll('#qcontent .res').length, r1: document.querySelectorAll('#qcontent .res .rk.r1').length, filet: [...document.querySelectorAll('#qcontent .res')].filter(e => e.getAttribute('style') && e.getAttribute('style').includes('--cat:var(--c-')).length, grp: document.querySelectorAll('#qcontent .grp-title').length }));
+      const pal = await page.evaluate(() => ({ cartes: document.querySelectorAll('#qcontent .res').length, r1: document.querySelectorAll('#qcontent .res .rk.r1').length, filet: [...document.querySelectorAll('#qcontent .res')].filter(e => e.getAttribute('style') && e.getAttribute('style').includes('--cat:var(--c-')).length, grp: document.querySelectorAll('#qcontent .grp-d').length }));
       ok("équipe : palmarès en cartes à pastille de rang, regroupées par année", pal.cartes > 0 && pal.r1 === pal.cartes && pal.grp > 0, pal);
       console.log('INFO ', 'palmarès équipe : cartes à filet de catégorie', pal.filet, '/', pal.cartes);
       await visite(page, '#equipe/Q99900110', '#main .art'); await page.click('#qtabs [data-qtab="mouvements"]'); await page.waitForTimeout(250);
@@ -419,7 +495,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const e = await page.evaluate(() => {
         const b = document.querySelector('#main .une.ed-ban'), ib = document.querySelector('#main .infobox'), jeton = b && b.getAttribute('style');
         const sub = b ? b.querySelector('.une-sub').textContent : '';
-        const th = [...document.querySelectorAll('#econtent tbody tr:first-child .pal-p .dot')].map(d => d.className), l0 = document.querySelector('#econtent tbody tr'), l1 = document.querySelectorAll('#econtent tbody tr')[1];
+        const th = [...document.querySelector('#econtent tbody tr').querySelectorAll('.pal-p .dot')].map(d => d.className), l0 = document.querySelector('#econtent tbody tr'), l1 = document.querySelectorAll('#econtent tbody tr')[1];
         const fond = tr => tr ? getComputedStyle(tr.children[1]).backgroundColor : null, fp = tr => tr ? getComputedStyle(tr.children[0]).backgroundColor : null;
         return { ban: !!b, h1: !!(b && b.querySelector('h1').textContent.trim()), jeton, sub, ibDoublon: !!(ib && [...ib.querySelectorAll('dt')].some(d => /Pays|Classe actuelle|Éditions/.test(d.textContent))),
           dots: th, derniere: l0 && l0.classList.contains('tr-last'), fond0: fond(l0), fond1: fond(l1), fp0: fp(l0), tuiles: [...document.querySelectorAll('#main .kpis .tile')].map(t => [t.querySelector('small').textContent, t.classList.contains('t-jaune')]),
@@ -505,7 +581,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const vis = sel => page.evaluate(s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; }, sel);
       await visite(page, '#/');
       ok('1024 : champ de recherche d\'en-tête visible, loupe masquée', (await vis('#hsearch')) && !(await vis('#open-search')));
-      ok('1024 : bouton retour masqué', !(await vis('#back-btn')));
+      ok('1024 : bouton retour masqué sur l\'accueil', !(await vis('#back-btn')));
       await page.keyboard.press('/');
       ok('touche / : focus du champ d\'en-tête', await page.evaluate(() => document.activeElement && document.activeElement.id === 'hsearch'));
       await page.keyboard.press('Escape');
@@ -542,9 +618,9 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const bb = await page.$eval('#back-btn', e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
       ok('#back-btn : zone tactile >= 40 px', bb[0] >= 40 && bb[1] >= 40, bb);
       ok('390 : texte de la marque masqué sur une fiche', !(await vis('.brand span')));
-      // ouverture directe : retour = dernier lien du fil d'Ariane
+      // ouverture directe : retour = page parente
       await page.click('#back-btn'); await page.waitForTimeout(500);
-      ok('ouverture directe de la fiche -> retour = fil d\'Ariane (#coureurs)', (await hash()).startsWith('#coureurs'), await hash());
+      ok('ouverture directe de la fiche -> retour = page parente (#coureurs)', (await hash()).startsWith('#coureurs'), await hash());
       // accueil -> fiche coureur -> retour = accueil
       await visite(page, '#/');
       await page.evaluate(id => go('#coureur/' + id), conf.coureur); await page.waitForSelector('#main .art'); await page.waitForTimeout(300);
@@ -649,7 +725,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ok(`${T} : équipe dans le bandeau (lien), jamais répétée dans l'infobox`, b.eq && !!b.nomEq && !b.lib.some(l => /quipe/.test(l)) && !b.ibTxt.includes(b.nomEq), b);
       ok(`${T} : emplacement de maillot dans le bandeau`, b.mj === 1, b.mj);
       console.log('INFO ', T, ': maillot du bandeau chargé', b.mjImg);
-      ok(`${T} : tuile Victoires à filet --jaune, autres à filet d'accent`, b.tuileJaune !== b.tuileAcc, [b.tuileJaune, b.tuileAcc]);
+      ok(`${T} : tuile Victoires à filet --jaune, autres neutres`, b.tuileJaune !== b.tuileAcc, [b.tuileJaune, b.tuileAcc]);
       if (w === 1024) ok(`${T} : deux colonnes (contenu à gauche, infobox à droite) sous le bandeau pleine largeur`, b.ibLeft > b.rmLeft + 300 && b.banW >= b.mainW - 2 && b.ibTop >= b.banTop, b);
       else ok(`${T} : infobox sous le bandeau, une colonne`, b.ibLeft === b.rmLeft && b.ibTop > b.banTop, b);
       // aperçu : graphique des saisons
@@ -660,16 +736,16 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       // palmarès
       await page.click('#rtabs [data-rtab="palmares"]'); await page.waitForTimeout(300);
       const pa = await page.evaluate(() => { const L = [...document.querySelectorAll('#rcontent .res.res, #rcontent button.res')], rk = [1, 2, 3].map(n => { const e = document.querySelector('#rcontent .res .rk.r' + n); return e ? { bg: getComputedStyle(e).backgroundColor, br: getComputedStyle(e).borderRadius } : null; });
-        return { n: L.length, cat: L.filter(e => /--cat:\s*var\(--c-/.test(e.getAttribute('style') || '')).length, rk, annees: document.querySelectorAll('#rcontent .grp-title').length, bl: L[0] && getComputedStyle(L[0]).borderLeftWidth }; });
+        return { n: L.length, cat: L.filter(e => /--cat:\s*var\(--c-/.test(e.getAttribute('style') || '')).length, rk, annees: document.querySelectorAll('#rcontent .grp-d').length, bl: L[0] && getComputedStyle(L[0]).borderLeftWidth }; });
       ok(`${T} : palmarès : pastilles de rang or / argent / bronze rondes (jetons)`, pa.rk.filter(Boolean).length >= 2 && pa.rk.filter(Boolean).every(x => x.bg !== 'rgba(0, 0, 0, 0)' && parseInt(x.br) > 10), pa);
       ok(`${T} : palmarès : filet --cat de catégorie sur les résultats, intertitres d'année`, pa.cat >= 1 && pa.annees >= 1 && pa.bl === '4px', pa);
       // classement UCI
-      await page.click('#rtabs [data-rtab="uci"]'); await page.waitForTimeout(300);
+      await page.click('#rtabs [data-rtab="carriere"]'); await page.waitForTimeout(300);
       const sp = await page.evaluate(() => { const s = document.querySelector('#rcontent svg.spark'); return s ? { ar: !!s.querySelector('.ar'), ln: !!s.querySelector('.ln'), last: s.querySelectorAll('.pt.last').length, lab: (s.querySelector('.lastlab') || {}).textContent, fillAr: getComputedStyle(s.querySelector('.ar') || s).fill, ax: !!s.querySelector('.ax') } : null; });
       ok(`${T} : sparkline UCI : aire sous la courbe, point final et son rang en étiquette`, !!sp && sp.ar && sp.ln && sp.last === 1 && /\d/.test(sp.lab || '') && sp.fillAr !== 'rgb(0, 0, 0)', sp);
       if (w === 390) await cap(page, '07e-coureur-uci', '-' + suf);
       // parcours : maillots + crédit unique
-      await page.click('#rtabs [data-rtab="parcours"]'); await page.waitForTimeout(500);
+      await page.waitForTimeout(300);
       const pc = await page.evaluate(() => ({ lignes: document.querySelectorAll('#rcontent .eqlist li').length, slots: document.querySelectorAll('#rcontent .eqlist .mjs[data-eq]').length, imgs: document.querySelectorAll('#rcontent .eqlist .mjs img.mj').length,
         cred: document.querySelectorAll('#fiche-credit').length }));
       // emplacements : seulement quand le libellé UCI d'une saison de la période est le nom affiché (rien dans le jeu fictif : noms Wikidata différents)
@@ -702,17 +778,18 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const course = conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc';
     const vues = [['#/'], ['#courses'], ['#courses?vue=avenir'], ['#courses/epreuves'], ['#classements/uci'], ['#classements/uci/2024'], ['#classements/fdj'],
       ['#coureurs'], ['#coureurs?vue=francais'], ['#equipes'], ['#recherche/martin'],
-      ...['apercu', 'palmares', 'saisons', 'gt', 'uci', 'parcours', 'saison'].map(o => [C, `#rtabs [data-rtab="${o}"]`]),
+      ...['apercu', 'saison', 'palmares', 'stats', 'carriere'].map(o => [C, `#rtabs [data-rtab="${o}"]`]),
       ...['palmares', 'records', 'historique'].map(o => [EPT, `#etabs [data-etab="${o}"]`]),
       ...['effectif', 'mouvements', 'palmares', 'gt', 'historique'].map(o => [equipe, `#qtabs [data-qtab="${o}"]`]),
-      ...['stage', 'gc', 'points', 'teams', 'abandons', 'participants', 'pays'].map(o => [course, `#subtabs [data-sub="${o}"]`])];
+      ...[['stage'], ['gc'], ['gc', 'points'], ['gc', 'teams'], ['participants'], ['participants', 'pays'], ['participants', 'abandons']].map(l => [course, l.map(o => `#subtabs [data-sub="${o}"]`)])];
     for (const w of [360, 390]) {
       const { ctx, page } = await nouveauContexte(w, 844);
       const trop = [];
       let n = 0;
       for (const [h, onglet] of vues) {
         await visite(page, h); await page.waitForTimeout(250);
-        if (onglet) { const b = await page.$(onglet); if (!b) continue; await b.click(); await page.waitForTimeout(250); }
+        for (const sel of [].concat(onglet || [])) { const b = await page.$(sel); if (b) { await b.click(); await page.waitForTimeout(250); } }
+        await page.$$eval('#main details', l => l.forEach(d => { d.open = true; }));
         const r = await page.$$eval('#main .tbl-wrap', l => ({ n: l.length, x: l.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.scrollWidth - e.clientWidth) }));
         n += r.n;
         if (r.x.length) trop.push([h, onglet || '', r.x]);
@@ -791,6 +868,7 @@ def main():
     ap.add_argument("sortie", help="dossier de sortie des captures (obligatoire)")
     ap.add_argument("--data", default="tools/fixtures/data", help="dossier de données relatif à la racine servie (jeu fictif)")
     ap.add_argument("--reel", metavar="DOSSIER", help="données réelles : dossier servi (index.html, data, archives) ; captures préfixées vrai-")
+    ap.add_argument("--socle", help="dossier commun/v1 du dépôt coupes-europe (défaut : ../coupes-europe/commun/v1 s'il existe)")
     ap.add_argument("--archives", default="archives", help="valeur de ?archives= en mode --reel")
     args = ap.parse_args()
     sortie = Path(args.sortie)
@@ -802,7 +880,8 @@ def main():
     chromium = None
     for p in sorted(Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome")):
         chromium = str(p)
-    conf = {"port": port, "data": args.data, "sortie": str(sortie), "chromium": chromium, "reel": bool(args.reel),
+    socle = Path(args.socle) if args.socle else RACINE.parent / "coupes-europe" / "commun" / "v1"
+    conf = {"socle": str(socle.resolve()) if (socle / "commun.js").is_file() else "", "port": port, "data": args.data, "sortie": str(sortie), "chromium": chromium, "reel": bool(args.reel),
             "archives": args.archives if args.reel else "", "prefixe": "vrai-" if args.reel else "",
             "epreuve": "tour de france|FRA" if args.reel else "grand prix de test sur mer fictif|FRA",
             "coureur": "pogacar-tadej-19980921" if args.reel else "epure-paul-19970711",
