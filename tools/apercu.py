@@ -854,6 +854,44 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await ctx.close();
   }
 
+  /* ---------- actualité des coureurs, transferts, parcours d'une course à venir (données fictives servies à la volée) ---------- */
+  if (!conf.reel && conf.socle) {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    const json = corps => r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(corps) });
+    const C = (i, o) => Object.assign({ rider_id: 'fx-' + i, nom: 'Coureur Test' + i, nat: 'FRA', flag: 'fr', equipe: 'Equipe Test', fr: true }, o);
+    await ctx.route(/fil_coureurs\.json/, json({ francais: { du: '2026-10-12', au: '2026-10-18', hors_saison: true, coureurs: Array.from({ length: 12 }, (x, i) => C(i, { resultats: [{ date: '2026-10-18', course_id: 'fx-tour-test', course: '100^ Tour * Test', classement: 'stage', etape: 7, rang: 3 }] })) },
+      forme: { coureurs: [C(1, { points: 1200, resultats: 4 })] }, saison: { saison: 2026, coureurs: [C(2, { victoires: 9, generaux: 1, podiums: 14 })] } }));
+    const mv = (nom, o) => Object.assign({ coureur: { nom, nat: 'FRA', cq_id: 1 }, type: 'transfert', de: { nom: 'Alpha Team', niveau: 'WT' }, vers: { nom: 'Beta Team', niveau: 'Pro' } }, o);
+    await ctx.route(/transferts-2027\.json/, json({ saison: 2027, equipes_arretees: ['Gamma Team'], transferts: [mv('BREUILLARD Nicolas'),
+      mv('VAN DER POEL Mathieu', { coureur: { nom: 'VAN DER POEL Mathieu', nat: 'NED', cq_id: 2 }, de: { nom: 'Delta Team', niveau: 'Cont' }, vers: { nom: 'Epsilon Team', niveau: 'Cont' } }),
+      mv('MARTIN Paul', { coureur: { nom: 'MARTIN Paul', nat: 'FRA', cq_id: 3 }, type: 'retraite', vers: undefined })] }));
+    await ctx.route(/parcours\/fx-2027\.json/, json({ course: 'Ronde Fictive', annee: 2027, etapes: [{ date: '2027-05-26', n: 1, de: 'Alpe', vers: 'Bourg', km: 151.5, type: 'En ligne' }] }));
+    const avenir = { name: 'Ronde Fictive', country: 'FRA', flag: 'fr', uci_class: '2.2', category: '.2', start_date: '2027-05-26', end_date: '2027-05-26', parcours: 'parcours/fx-2027.json' };
+    await ctx.route(/index-2027\.json/, async r => { const j = await (await r.fetch()).json(); j.upcoming = [avenir]; await r.fulfill({ contentType: 'application/json', body: JSON.stringify(j) }); });
+    await ctx.route(/jours-2027\.json/, json({ annee: 2027, courses: { 'av-ronde-fictive-2027-05-26': { n: 'Ronde Fictive', cl: '2.2', cat: '.2', av: 1 } },
+      jours: { '2027-05-26': [{ r: 'av-ronde-fictive-2027-05-26', st: 'prevu', l: 'Étape 1', de: 'Alpe', vers: 'Bourg', km: 151.5 }] } }));
+    const texte = sel => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim());
+    await visite(page, '#coureurs'); await page.waitForSelector('[data-fil="fil-fr"]');
+    ok('actualité : titre aux dates réelles, 10 lignes, scories retirées', (await texte('[data-fil="fil-fr"] h2')).includes('12–18 oct.') && await page.$$eval('[data-fil="fil-fr"] .crow', l => l.length) === 10
+      && (await texte('[data-fil="fil-fr"] .fil-res')).includes('Tour Test · Étape 7'), await texte('[data-fil="fil-fr"] .fil-res'));
+    await page.click('[data-fil="fil-fr"] .more');
+    ok('actualité : « Voir plus »', await page.$$eval('[data-fil="fil-fr"] .crow', l => l.length) === 12);
+    ok('actualité : trois blocs dans l\'ordre', (await page.$$eval('[data-fil]', l => l.map(e => e.dataset.fil))).join() === 'fil-fr,fil-forme,fil-saison');
+    await visite(page, '#equipes?vue=transferts'); await page.waitForSelector('.tr-row');
+    const wt = await texte('#tr-liste');
+    ok('transferts : WorldTeams par défaut, nom remis dans l\'ordre, retraites à part', wt.includes('Nicolas Breuillard') && !wt.includes('Mathieu') && await page.$$eval('#tr-liste > .crows .tr-row', l => l.length) === 1 && await page.$$eval('#tr-liste .retraites .tr-row', l => l.length) === 1, wt);
+    await visite(page, '#equipes?vue=transferts&n=all');
+    ok('transferts : toutes les équipes', (await texte('#tr-liste')).includes('Mathieu Van der Poel'), await texte('#tr-liste'));
+    await visite(page, '#courses?vue=avenir'); await page.waitForTimeout(500);
+    await page.click('a.race-name[href="#avenir/fx-2027"]'); await page.waitForSelector('.cm-fond .fe-page .et-av-l');
+    ok('course à venir : fiche avec ses étapes, sans heure', (await texte('.cm-fond .fe-page .et-av-l')).includes('Alpe → Bourg') && !(await texte('.cm-fond .fe-page')).includes('départ'), await texte('.cm-fond .fe-page .et-av-l'));
+    await page.click('.cm-fond .cm-croix'); await page.waitForTimeout(700);
+    ok('course à venir : ✕ revient au calendrier', page.url().includes('#courses?vue=avenir'), page.url());
+    await visite(page, '#/?j=2027-05-26'); await page.waitForSelector('.jc-corps');
+    ok('jour : étape à venir avec trajet et lien vers le parcours', (await texte('.jc-corps')).includes('Alpe → Bourg · 151,5 km') && !!(await page.$('.jc-voir[href="#avenir/fx-2027"]')), await texte('.jc-corps'));
+    await ctx.close();
+  }
+
   /* ---------- aucun tableau plus large que son cadre, à 360 et 390 px, sur toutes les pages ---------- */
   {
     const EPT = '#epreuve/' + encodeURIComponent(conf.epreuve), C = '#coureur/' + conf.coureur;

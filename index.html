@@ -1018,6 +1018,24 @@ details.jc > summary::before { content: none !important; }
 .fav-fls { display: flex; gap: var(--sp2); position: relative; z-index: 2; }
 .fav-fl { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--s2); color: var(--tx); font-size: 1.1rem; cursor: pointer; }
 .fav-fl:disabled { opacity: .35; cursor: default; }
+/* actualité des coureurs, transferts, parcours d'une course à venir */
+.fil { display: flex; flex-direction: column; gap: var(--sp4); }
+.fil h2 { margin-bottom: var(--sp2); }
+.fil-l { grid-template-columns: auto minmax(0, 1fr) auto; }
+.fil-res { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: .8rem; color: var(--tx2); position: relative; z-index: 1; text-decoration: none; overflow-wrap: anywhere; }
+.fil-res b { color: var(--tx); }
+.fil .nm a, .tr-row .nm a { color: inherit; text-decoration: none; }
+.fil-eq, .tr-eq { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.fil-eq .mjs, .tr-eq .mjs, .arrets .mjs { width: 18px; height: 18px; flex: none; display: inline-block; }
+.fil-eq .mjs img, .tr-eq .mjs img, .arrets .mjs img { width: 100%; height: 100%; object-fit: contain; }
+.tr-mv { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: .8rem; color: var(--tx2); }
+.tr-row { grid-template-columns: auto minmax(0, 1fr); }
+.tr-date { font-size: .74rem; color: var(--tx3); }
+.arrets { list-style: none; margin: 0; padding: 0; }
+.fil-eq .mjs:empty, .tr-eq .mjs:empty, .arrets .mjs:empty { display: none; }
+.mv-n small { display: block; }
+.arrets li { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.et-av-l { grid-template-columns: 34px minmax(0, 1fr); }
 </style>
 </head>
 <body>
@@ -1295,8 +1313,9 @@ function listeCourses(tout, ouvrirTout) {
 }
 function carteCourse(r) {
   const cs = catStyle(r.category);
+  const fiche = r._futur ? hrefAVenir(r.parcours) : "";
   const nomHtml = r._futur
-    ? `<span class="race-name">${esc(nomC(r.name))}</span>`
+    ? fiche ? `<a class="race-name stretch" href="${esc(fiche)}">${esc(nomC(r.name))}</a>` : `<span class="race-name">${esc(nomC(r.name))}</span>`
     : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(nomC(r.name))}</a>`;
   const v = r.winner || r.leader, an = (pd(r.end_date || r.start_date) || {}).y;
   const inner = `<div class="cal-date">${esc(plage(r.start_date, r.end_date))}</div>
@@ -1305,20 +1324,37 @@ function carteCourse(r) {
         ${r._futur ? ' <span class="badge">à venir</span>' : r.status === "in_progress" ? ` <span class="badge live">en cours · ${r.stages_done}${r.stages_total ? "/" + r.stages_total : ""} étapes</span>` : ""}
         ${r.race_type === "stage_race" && !r._futur && r.status !== "in_progress" ? ` <span class="badge">${r.stages_done} étapes</span>` : ""}</div>
         ${!r._futur && (r.winner || r.leader) ? `<div class="small" style="margin-top:4px">${r.winner ? "Vainqueur" : "Leader"} : ${drapeauDe(v)} <b>${nomDe(v, an)}</b></div>` : ""}
-        ${r._futur && r.parcours ? `<details class="resume parcours" data-parcours="${esc(r.parcours)}"><summary>Parcours</summary><div></div></details>` : ""}
       </div>`;
-  return `<div class="card ${r._futur ? "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
+  return `<div class="card ${r._futur ? fiche ? "click cal-item future lk" : "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
 }
 
-/** Étapes d'une course à venir (data/parcours/…, ASO), lues à l'ouverture. */
-async function remplirParcours(d) {
-  const box = d.querySelector("div");
-  if (box.childElementCount) return;
-  try {
-    const P = await charger(d.dataset.parcours);
-    const km = x => x != null ? `${String(x).replace(".", ",")} km` : "";
-    box.innerHTML = (P.etapes || []).map(e => `<p><b>${e.n != null ? `${esc(e.n)}. ` : ""}${esc(dateCourte(e.date))}</b> ${esc(e.de)} → ${esc(e.vers)}<small class="muted"> ${esc([km(e.km), e.type, e.heure_depart ? `départ ${e.heure_depart}` : "", e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · "))}</small></p>`).join("");
-  } catch (e) { box.innerHTML = "<p>Parcours indisponible.</p>"; }
+/** Adresse de la fiche d'une course à venir qui a un parcours publié (« parcours/<site>-<année>.json ») ; vide sinon. */
+function hrefAVenir(chemin) { const m = /^parcours\/([a-z0-9-]{1,60})\.json$/.exec(chemin || ""); return m ? `#avenir/${m[1]}` : ""; }
+async function pageAvenir(r, tok) {
+  const body = cible(), chemin = `parcours/${r.id}.json`;
+  titre("Course");
+  body.innerHTML = `<div class="pg">${squeletteListe()}</div>`;
+  let P, u;
+  try { [P, u] = await Promise.all([charger(chemin), courseAVenir().then(l => l.find(x => x.parcours === chemin))]); }
+  catch (e) {
+    if (tok === state.routeTok) body.innerHTML = `<div class="pg">${e.status === 404 ? htmlVide("Course introuvable") : messageErreur("Parcours indisponible.", "retry")}</div>`;
+    return;
+  }
+  if (tok !== state.routeTok) return;
+  const nom = nomC((u && u.name) || P.course), E = P.etapes || [];
+  const debut = (u && u.start_date) || (E[0] || {}).date, fin = (u && u.end_date) || (E[E.length - 1] || {}).date;
+  titre(nom);
+  const head = poserTete({ cls: "id-course", media: u ? flag(u.flag, u.country) : "", titre: nom, sur: "Course", cat: u ? catStyle(u.category) : "",
+    sub: `<span>${esc(plage(debut, fin))}</span>`, ligne: u ? `<div class="hero-pills">${catBadge(u.category, u.uci_class)}</div>` : "" });
+  const cle = u && cleEdition(u.name, u.country);
+  if (cle) poserEtoile("courses", { id: cle, n: nom, f: u.flag || "" });
+  const lignes = E.map(e => {
+    const meta = [dateCourte(e.date), e.km != null ? `${String(e.km).replace(".", ",")} km` : "", e.type, e.heure_depart ? `départ ${e.heure_depart}` : "",
+      e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · ");
+    return `<div class="crow et-av-l"><span class="rk">${e.n != null ? esc(e.n) : ""}</span><div><div class="nm">${esc([e.de, e.vers].filter(Boolean).join(" → "))}</div><div class="sm">${esc(meta)}</div></div></div>`;
+  }).join("");
+  body.innerHTML = htmlArticle({ head, infobox: "", main: lignes ? `<div class="crows">${lignes}</div>` : htmlVide("Parcours indisponible.") });
+  finPage(tok);
 }
 
 function renderFdj() {
@@ -2782,8 +2818,11 @@ function articleCoureur(cr) {
     wd && wd.lieu && wd.lieu.libelle ? ["Lieu", wd.lieu.libelle] : null,
   ].filter(Boolean);
   const notes = notesCorrections(cr.ent);
+  const T = state.transferts, ids = [state.route.id, cr.cid].filter(Boolean);
+  const suite = T && T.transferts.filter(t => !t.en_saison && ids.includes(t.coureur.rider_id) && t.vers && t.vers.nom).pop();
+  const suiteHtml = suite ? `<div class="id-eq id-suite"><span class="id-eql">${esc(T.saison)} :</span> ${esc(suite.vers.nom)}</div>` : "";
   return {
-    tete: { cls: "id-coureur", media: photo, credit, titre: nomAffiche(h.name) || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml, sur: "Coureur" },
+    tete: { cls: "id-coureur", media: photo, credit, titre: nomAffiche(h.name) || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml + suiteHtml, sur: "Coureur" },
     infobox: faits.length || notes ? htmlInfobox({ credit: notes, faits }) : "",
   };
 }
@@ -3121,7 +3160,7 @@ async function pageCoureur(r, tok) {
     state.cr = null;
     main.innerHTML = `<article class="art">${squeletteCoureur()}</article>`;
     let cr;
-    try { cr = await construireCoureur(id, ctx, cle); }
+    try { [cr, state.transferts] = await Promise.all([construireCoureur(id, ctx, cle), chargerTransferts()]); }
     catch (e) {
       console.warn("Fiche coureur indisponible :", e.message);
       if (tok !== state.routeTok) return;
@@ -3417,7 +3456,7 @@ async function construireEquipe(r) {
       return construireEquipe({ id, sansRedirection: true });
     }
     const eq = modeleLignee(L);
-    await chargerCoursesEquipe(eq);
+    [eq.suivant] = await Promise.all([mouvementsSuivants(eq), chargerCoursesEquipe(eq)]);
     return eq;
   }
   const y = +r.id.slice(-4);
@@ -3434,7 +3473,7 @@ async function construireEquipe(r) {
     try { const P = await chargerEquipesSaison(y - 1), k = r.id.replace(/-\d{4}$/, `-${y - 1}`); prec = aPropre(P, k) ? effectifDe(P[k]) : []; } catch (x) { prec = []; }
   }
   const eq = modeleSaison(r.id, y, e, prec);
-  await chargerCoursesEquipe(eq);
+  [eq.suivant] = await Promise.all([mouvementsSuivants(eq), chargerCoursesEquipe(eq)]);
   return eq;
 }
 /** Coureurs connus de l'article (effectifs de toutes ses saisons) : identifiant -> {n, f}. */
@@ -3514,7 +3553,7 @@ function articleEquipe(eq) {
 function ongletsEquipe(eq) {
   const A = eq.annees.map(a => eq.saisons[a]), out = [];
   if (A.some(s => (s.effectif || []).length)) out.push({ k: "effectif", l: "Effectif" });
-  if (Object.keys(eq.mouvements).length) out.push({ k: "mouvements", l: "Mouvements" });
+  if (eq.suivant || Object.keys(eq.mouvements).length) out.push({ k: "mouvements", l: "Mouvements" });
   if (A.some(s => (s.victoires || []).length)) out.push({ k: "palmares", l: "Palmarès" });
   if (A.some(s => Object.keys(s.grands_tours || {}).length)) out.push({ k: "gt", l: "Grands tours" });
   if (eq.type === "lignee" && (eq.noms.length || A.some(s => s.libelle))) out.push({ k: "historique", l: "Historique" });
@@ -3534,10 +3573,10 @@ function htmlMouvementsEquipe(eq) {
   const liste = (ids, an) => ids.length ? `<ul>${ids.map(id => `<li>${drapeauCoureurEq(eq, id)}${plink(id, nomCoureurEq(eq, id), ctxSaison(an))}</li>`).join("")}</ul>` : '<div class="none">Aucun</div>';
   const html = ys.map((y, i) => {
     const m = eq.mouvements[y], A = m.arrivees || [], D = m.departs || [];
-    return `<details class="mv-an"${i === 0 ? " open" : ""}><summary><span>${esc(y)}</span><small>par rapport à ${esc(m.depuis)}</small></summary><div class="mv-body"><div class="mv-grid">
+    return `<details class="mv-an"${i === 0 && !eq.suivant ? " open" : ""}><summary><span>${esc(y)}</span><small>par rapport à ${esc(m.depuis)}</small></summary><div class="mv-body"><div class="mv-grid">
       <div class="mv-col in"><h3>Arrivées · ${A.length}</h3>${liste(A, y)}</div><div class="mv-col out"><h3>Départs · ${D.length}</h3>${liste(D, m.depuis)}</div></div></div></details>`;
   }).join("");
-  return html;
+  return (eq.suivant ? htmlMouvementsSuivants(eq.suivant) : "") + html;
 }
 /** Catégorie (badge, filet) d'une victoire : classe UCI de l'édition d'après l'entité de la course (entites/courses) ; vide si inconnue. */
 function classeVictoire(v, an) {
@@ -3823,7 +3862,10 @@ function parseRoute() {
     case "course": return /^[\w-]+$/.test(seg[1] || "") && (seg[2] == null || /^\w+$/.test(seg[2])) ? { nom: "course", famille: "courses", id: seg[1], etape: seg[2] ?? null } : { nom: "introuvable" };
     case "equipe": return /^Q\d+$/.test(seg[1] || "") ? { nom: "equipe", famille: "equipes", qid: seg[1], s: an(q.get("s")) }
       : /^[a-z0-9]+(-[a-z0-9]+)*-\d{4}$/.test(seg[1] || "") ? { nom: "equipe", famille: "equipes", id: seg[1], s: null } : { nom: "introuvable" };
-    case "equipes": return { nom: "equipes", famille: "equipes", saison: an(seg[1]), cat: q.get("cat") || "all", q: q.get("q") || "", tri: q.get("tri") || "nom" };
+    case "equipes": return { nom: "equipes", famille: "equipes", saison: an(seg[1]), cat: q.get("cat") || "all", q: q.get("q") || "", tri: q.get("tri") || "nom",
+      vue: q.get("vue") === "transferts" ? "transferts" : "", niveau: ["WT", "Pro", "Cont", "all"].includes(q.get("n")) ? q.get("n") : "WT",
+      fav: q.get("fav") === "1", fr: q.get("fr") === "1", eq: q.get("eq") || "" };
+    case "avenir": return /^[a-z0-9-]{1,60}$/.test(seg[1] || "") ? { nom: "avenir", famille: "courses", id: seg[1] } : { nom: "introuvable" };
     case "coureurs": return { nom: "coureurs", famille: "coureurs", vue: q.get("vue") === "francais" ? "francais" : "annuaire", q: q.get("q") || "", nat: q.get("nat") || "",
       act: q.get("act") || "", eq: q.get("eq") || "", tri: ["nom", "vic", "uci"].includes(q.get("tri")) ? q.get("tri") : "pert" };
     case "coureur": return /^[\w-]+$/.test(seg[1] || "") ? { nom: "coureur", famille: "coureurs", id: seg[1], s: q.get("s") || "" } : { nom: "introuvable" };
@@ -3839,7 +3881,7 @@ function titre(t) {
 function majMenu(f) {
   document.querySelectorAll("[data-nav]").forEach(a => { const on = a.dataset.nav === f; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
-const PAGES_RETOUR = ["coureur", "epreuve", "course", "equipe", "recherche", "introuvable"];
+const PAGES_RETOUR = ["coureur", "epreuve", "course", "equipe", "avenir", "recherche", "introuvable"];
 /** Bouton retour (mobile) et recherche d'en-tête : visibilité selon la page affichée. */
 function majNavigation(r) {
   document.body.dataset.back = PAGES_RETOUR.includes(r.nom) ? "1" : "0";
@@ -3853,7 +3895,7 @@ function pageParente(r) {
     if (nv && nv.cle) return `#epreuve/${encodeURIComponent(nv.cle)}`;
     return c && c.season != null ? `#courses/${c.season}` : "#courses";
   }
-  return { coureur: "#coureurs", equipe: "#equipes", epreuve: "#courses/epreuves" }[nom] || "#/";
+  return { coureur: "#coureurs", equipe: "#equipes", epreuve: "#courses/epreuves", avenir: "#courses?vue=avenir" }[nom] || "#/";
 }
 /** Retour : historique de l'application s'il y en a un (navigation pendant cette visite), sinon la page parente. */
 function retour() {
@@ -3869,7 +3911,7 @@ function finPage(tok) {
   if (state.restaurer != null) { defileur().scrollTo(0, state.restaurer); state.restaurer = null; }
 }
 const PAGES = { accueil: pageAccueil, courses: pageCourses, epreuve: pageEpreuve, course: pageCourse, equipes: pageEquipes, coureurs: pageCoureurs,
-  coureur: pageCoureur, equipe: pageArticleEquipe, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
+  coureur: pageCoureur, equipe: pageArticleEquipe, avenir: pageAvenir, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
 
 /* ================== favoris (socle commun) ================== */
 const FAV = { coureurs: "velo-favoris-coureurs", equipes: "velo-favoris-equipes", courses: "velo-favoris-courses" };
@@ -3938,7 +3980,6 @@ function majFavoris() {
 document.addEventListener("change", e => { if (e.target.id === "jb-input" && e.target.value) allerJour(e.target.value); });
 document.addEventListener("toggle", e => {
   const d = e.target;
-  if (d.matches && d.matches("details.parcours") && d.open) remplirParcours(d);
   if (d.matches && d.matches("details.jc")) { if (d.open) joursFermes.delete(d.dataset.jc); else joursFermes.add(d.dataset.jc); }
 }, true);
 function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t); if (F && F.surChangement) F.surChangement(majFavoris); }); }
@@ -3946,7 +3987,7 @@ function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t)
 /* ================== feuilles (socle commun) ================== */
 /* Comme au football : les fiches (course, épreuve, coureur, équipe) s'ouvrent en feuilles empilables par-dessus la page de fond. Une feuille = une entrée
    d'historique ; le retour arrière ferme celle du dessus, la fermer revient à l'adresse d'avant. Sans le socle : les fiches restent des pages. */
-const FICHES = ["course", "epreuve", "coureur", "equipe"];
+const FICHES = ["course", "epreuve", "coureur", "equipe", "avenir"];
 /* feuille() rend null sans la feuille de style du socle : la page garde alors l'affichage en pages */
 const avecFeuilles = () => !!(window.Commun && typeof window.Commun.feuille === "function" && getComputedStyle(document.documentElement).getPropertyValue("--cm-composants").trim());
 /** Où dessine la page courante et ce qui défile : la feuille du dessus, sinon la page de fond. */
@@ -4006,7 +4047,7 @@ function empiler(r, k, p) {
   actu.addEventListener("click", () => actualiser());
   v.F.actions.prepend(actu);
   state.pile.push(v); state.vue = v;
-  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
+  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", avenir: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
   document.body.classList.add("fe-ouverte");
   v.F.ouvrir();
   dessiner(r);
@@ -4160,7 +4201,7 @@ function slotMaillot(equipe, date) {
   return equipe && y ? `<span class="mjs" data-eq="${esc(equipe)}" data-y="${y}"></span>` : "";
 }
 function majMaillotsAccueil() {
-  if (!state.route || !["accueil", "course", "courses", "coureur", "equipes"].includes(state.route.nom)) return;
+  if (!state.route || !["accueil", "course", "courses", "coureur", "coureurs", "equipes", "equipe"].includes(state.route.nom)) return;
   const zone = state.vue ? state.vue.F.el : cible();
   zone.querySelectorAll(".eqw[data-eqw]").forEach(sl => {
     const y = +sl.dataset.y;
@@ -4320,18 +4361,20 @@ const joursFermes = new Set();
 const TYPE_ETAPE = { itt: "CLM", ttt: "CLE" };
 function htmlJourCourse(e, m) {
   const id = e.r, av = !!m.av, href = av ? "" : hrefCourse(id, e.s || "");
-  const sous = [e.l, TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
-  const trajet = [e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, e.km ? `${String(e.km).replace(".", ",")} km` : ""].filter(Boolean).join(" · ");
+  const lieux = e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, avec = e.st === "prevu" && !!lieux;   // à venir : « départ → arrivée · km · type »
+  const sous = [e.l, avec ? "" : TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
+  const trajet = [lieux, e.km ? `${String(e.km).replace(".", ",")} km` : "", avec ? TYPE_ETAPE[e.t] : ""].filter(Boolean).join(" · ");
+  const fiche = av ? (state.parcoursAv || new Map()).get(id) : "";
   const nomJ = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(nomAffiche(x.n)) : plink(x.id, x.n)}`;
   const ligne = (lab, html) => `<div class="jl"><span class="jl-l">${lab}</span><span class="jl-v">${html}</span></div>`;
   const v = e.v, fr = e.fr, lg = e.lg;
   const corps = [
     trajet ? `<div class="jl-t">${esc(trajet)}</div>` : "",
-    e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" ? '<div class="jl-t">À venir</div>' : "",
+    e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" && !trajet ? '<div class="jl-t">À venir</div>' : "",
     v ? ligne("Vainqueur", `${nomJ(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
     fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
     lg ? ligne("Leader", nomJ(lg)) : "",
-    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : "",
+    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : fiche ? `<a class="jc-voir" href="${esc(fiche)}">Voir le parcours ›</a>` : "",
   ].join("");
   return `<details class="jc" data-jc="${esc(id)}" style="${catStyle(m.cat)}"${joursFermes.has(id) ? "" : " open"}>
     <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(nomC(m.n || ""))}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
@@ -4362,6 +4405,9 @@ async function majJour() {
   try {
     const an = Number(jour.slice(0, 4)), J = await chargerJours(an);
     const L = (J && J.jours && J.jours[jour]) || [];
+    if (L.some(e => (J.courses[e.r] || {}).av)) {   // courses sans fiche : parcours publié d'après le calendrier à venir
+      state.parcoursAv = new Map((await courseAVenir()).filter(u => hrefAVenir(u.parcours)).map(u => [`av-${slugEquipe(u.name)}-${u.start_date}`, hrefAVenir(u.parcours)]));
+    }
     // jour d'une saison passée : sa fiche se lit directement dans les archives
     if (an < Math.min(...((state.saisons && state.saisons.available) || [state.current]))) L.forEach(e => noterChemin({ race_id: e.r, season: an }));
     const html = L.length ? L.map(e => htmlJourCourse(e, (J.courses || {})[e.r] || {})).join("") : await htmlJourVide(jour === auj ? state.jourRecent : null, an < 2009 ? "Pas de calendrier avant 2009" : "");
@@ -4487,6 +4533,7 @@ function htmlSources() {
     <p><b>Résultats et classement</b> : UCI (DataRide). <b>FDJ United Series</b> : LNC.</p>
     <p><b>Parcours, bonifications et récits des courses</b> : ASO, DirectVélo, Cyclingnews.</p>
     <p><b>Calendrier à venir</b> : LNC et <a href="https://fr.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipédia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>). <b>Palmarès historiques, équipes et fiches</b> : <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0).</p>
+    <p><b>Transferts et niveau des équipes</b> : CQ Ranking.</p>
     <p><b>Courses avant 2009</b> : ${esc(vieux.join(", "))}.</p>
     <p><b>Images</b> : maillots PCM Mod et WorldDB ; photos et logos Wikimedia Commons (auteur et licence sous l'image) ; drapeaux flagcdn.com et Wikimedia Commons.</p>
     <p><b>Méthode</b> : résumés rédigés et vérifiés par une IA (Gemini) ou, à défaut, générés à partir des données ; meilleur Français, écarts, statistiques et mouvements sont calculés d'après les résultats des courses suivies par ce site. Une donnée absente à la source n'est pas inventée.</p></details>`;
@@ -4563,7 +4610,7 @@ async function pageEpreuves(r, tok) {
 /* ================== équipes : liste des équipes-saisons (chaque ligne ouvre l'article de l'équipe) ================== */
 function filtrerEquipes(r, y) {
   const q = normIdx(r.q);
-  const L = (state.eqIdx || []).filter(e => e.season === y && (r.cat === "all" || (r.cat === "Sélection" ? e.nationale : e.cat === r.cat)) && (!q || normIdx(e.name).includes(q) || normIdx(nomEquipeAff(e.name, e)).includes(q)));
+  const L = (state.eqIdx || []).filter(e => e.season === y && (r.cat === "all" || (r.cat === "Sélection" ? e.nationale : niveauSaison(e) === r.cat)) && (!q || normIdx(e.name).includes(q) || normIdx(nomEquipeAff(e.name, e)).includes(q)));
   if (r.tri === "vic") return L.sort((a, b) => (b.wins || 0) - (a.wins || 0) || nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
   if (r.tri === "cou") return L.sort((a, b) => (b.riders || 0) - (a.riders || 0) || nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
   return L.sort((a, b) => nomEquipeAff(a.name, a).localeCompare(nomEquipeAff(b.name, b), "fr"));
@@ -4582,7 +4629,7 @@ function rowEquipe(e) {
   const sous = e.pays ? `${drapeauIso3(e.pays)}<span>${esc(nomPays(e.pays))}</span>` : "";
   const vic = e.wins > 0 ? `<b>${esc(e.wins)} vic.</b>` : "";
   return `<a class="crow eq-row" href="${esc(hrefEquipeSaison(e.id, e.season, e.lignee))}">${visuelEquipeListe(e)}
-    <div><div class="nm">${esc(nomEquipeAff(e.name, e))}${e.cat ? ` <span class="badge cat-${esc(e.cat)}">${esc(e.cat)}</span>` : ""}${e.nationale ? ' <span class="badge fr">Sélection nationale</span>' : ""}</div>
+    <div><div class="nm">${esc(nomEquipeAff(e.name, e))}${niveauSaison(e) ? ` <span class="badge cat-${esc(niveauSaison(e))}">${esc(niveauSaison(e))}</span>` : ""}${e.nationale ? ' <span class="badge fr">Sélection nationale</span>' : ""}</div>
       ${sous ? `<div class="sm">${sous}</div>` : ""}</div>
     <div class="rt">${vic}${esc(e.riders || 0)} coureur${(e.riders || 0) > 1 ? "s" : ""}</div></a>`;
 }
@@ -4597,7 +4644,11 @@ function majListeEquipes() {
     const lg = !e.cat && e.lignee && state.lgIdx ? state.lgIdx[e.lignee] : null, cats = e.cat ? [e.cat] : (lg && lg.cats) || [];
     return cats.length && cats.every(c => c === "WT" || c === "Pro") ? "WTPro" : e.cat === "Cont" ? "Cont" : "";
   };
-  const G = NIVEAUX_LISTE.map(([k, lab]) => [lab, L.filter(e => niveau(e) === k)]).filter(([, l]) => l.length);
+  // niveau publié pour la saison : groupes réels ; saison sans ce champ : repli ci-dessus
+  const reels = (state.eqIdx || []).some(e => e.season === r.saison && e.niveau);
+  const listes = reels ? [["WT", "WorldTeams"], ["Pro", "ProTeams"], ["Cont", "Continentales"], ["Sélection", "Sélections nationales"], ["", "Autres équipes"]] : NIVEAUX_LISTE;
+  const groupe = reels ? e => (e.nationale ? "Sélection" : niveauSaison(e)) : niveau;
+  const G = listes.map(([k, lab]) => [lab, L.filter(e => groupe(e) === k)]).filter(([, l]) => l.length);
   const cherche = !!r.q.trim() || r.cat !== "all";   // recherche ou filtre : les groupes qui ont un résultat s'ouvrent
   box.innerHTML = G.length ? G.map(([lab, l], i) => htmlGroupe(lab, `${l.length} équipe${l.length > 1 ? "s" : ""}`, `<div class="crows">${l.map(rowEquipe).join("")}</div>`, cherche || i === 0)).join("")
     : '<div class="empty card">Aucune équipe trouvée.</div>';
@@ -4614,14 +4665,18 @@ async function pageEquipes(r, tok) {
   catch (e) { if (tok === state.routeTok) main.innerHTML = `<div class="pg">${enteteListe("Équipes")}${messageErreur(`Liste indisponible.`, "retry")}</div>`; return; }
   if (tok !== state.routeTok) return;
   if (!E || !E.length) { main.innerHTML = `<div class="pg">${enteteListe("Équipes")}<div class="vide">${esc(MSG_INDEX)}</div></div>`; finPage(tok); return; }
+  const T = await chargerTransferts();
+  if (tok !== state.routeTok) return;
+  const sousNav = T ? htmlSousNav([{ l: "Équipes", href: "#equipes", on: r.vue !== "transferts" }, { l: `Transferts ${T.saison}`, href: "#equipes?vue=transferts", on: r.vue === "transferts" }]) : "";
+  if (T && r.vue === "transferts") { await pageTransferts(T, tok, `${enteteListe("Équipes")}${sousNav}`); return; }
   const ys = [...new Set(E.map(e => e.season))].sort((a, b) => b - a);
   const y = ys.includes(r.saison) ? r.saison : ys.includes(state.current) ? state.current : ys[0];
   const r2 = { ...r, saison: y };
   state.route = r2;
   titre(`Équipes ${y}`);
   state.limitListe = 100;
-  const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && e.cat === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
-  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${slotFavoris("equipes")}
+  const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && niveauSaison(e) === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
+  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${sousNav}${slotFavoris("equipes")}
     <div class="tools"><div class="two">${selectHref("eq-saison", "Saison", ys.map(s => [hrefEquipes({ ...r2, saison: s, cat: "all" }), String(s), s === y]))}
       ${selectHref("eq-tri", "Tri", [["nom", "Nom"], ["vic", "Victoires"], ["cou", "Coureurs"]].map(([k, l]) => [hrefEquipes({ ...r2, tri: k }), `Tri : ${l}`, r2.tri === k]))}</div>
       <input class="search" id="eq-q" type="search" placeholder="Rechercher une équipe" aria-label="Rechercher une équipe" value="${esc(r.q)}" autocomplete="off">
@@ -4629,6 +4684,109 @@ async function pageEquipes(r, tok) {
     <div class="count-line" id="eq-count"></div><div id="eq-list"></div></div>`;
   majListeEquipes();
   finPage(tok);
+}
+
+/* ================== transferts de la saison suivante (data/transferts-<saison>.json, CQ Ranking) ================== */
+/** Niveau d'une équipe-saison : celui publié pour la saison, sinon la catégorie de l'index. */
+function niveauSaison(e) { return ["WT", "Pro", "Cont"].includes(e.niveau) ? e.niveau : e.cat || ""; }
+/** Fichier de la saison suivante, sinon de la saison en cours (transferts d'intersaison encore utiles) ; null si aucun n'est publié. */
+async function chargerTransferts() {
+  for (const y of [state.current + 1, state.current]) {
+    try { const T = await charger(`transferts-${y}.json`); if (T && T.transferts) return T; } catch (e) { /* 404 ou panne : essayer le suivant */ }
+  }
+  return null;
+}
+/** « BREUILLARD Nicolas » -> « Nicolas Breuillard » (nom en capitales puis prénom) ; forme non reconnue : casse seule. */
+function nomCQ(nom) {
+  const m = String(nom || "").trim().split(/\s+/);
+  let i = 0;
+  while (i < m.length && !/\p{Ll}/u.test(m[i].replace(/^Mc/, ""))) i++;
+  return i === 0 || i === m.length ? casseNom(nom) : `${m.slice(i).join(" ")} ${casseNom(m.slice(0, i).join(" "))}`;
+}
+const CATEGORIE_CQ = { "Junior": "Junior", "Elite-2": "Élite 2" };
+const slugsCote = c => (c ? [c.nom, c.nom_avant].filter(Boolean).map(slugEquipe) : []);
+function hrefTransferts(o) {
+  return `#equipes${qs({ vue: "transferts", n: o.niveau === "WT" ? "" : o.niveau, fav: o.fav ? "1" : "", fr: o.fr ? "1" : "", eq: o.eq })}`;
+}
+async function pageTransferts(T, tok, tete) {
+  const main = document.getElementById("main"), an = T.saison - 1;
+  titre(`Transferts ${T.saison}`);
+  const [M] = await Promise.all([mapCoureursIdx().catch(() => null), chargerEquipesSaison(an).catch(() => null)]);
+  if (tok !== state.routeTok) return;
+  state.tr = { T, M }; state.tout.tr = false;
+  const r = state.route, libre = r.fav || r.eq;   // favoris ou équipe choisie : tous les niveaux
+  const equipes = [...new Set(T.transferts.flatMap(t => [t.de, t.vers].map(c => c && c.nom)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  main.innerHTML = `<div class="pg">${tete}<div class="tools">
+      <div class="chips">${[["WT", "WorldTeams"], ["Pro", "ProTeams"], ["Cont", "Continentales"], ["all", "Toutes"]].map(([k, l]) => chipHref(hrefTransferts({ ...r, niveau: k, fav: false, eq: "" }), l, !libre && r.niveau === k)).join("")}</div>
+      <div class="chips">${chipHref(hrefTransferts({ ...r, fav: !r.fav, eq: "" }), "Mes favoris", r.fav)}${chipHref(hrefTransferts({ ...r, fr: !r.fr }), "Français", r.fr)}</div>
+      ${selectHref("tr-eq", "Équipe", [[hrefTransferts({ ...r, eq: "" }), "Toutes les équipes", !r.eq]].concat(equipes.map(n => [hrefTransferts({ ...r, eq: n, fav: false }), n, r.eq === n])))}</div>
+    <div id="tr-liste"></div></div>`;
+  await chargerMaillots().catch(() => null);
+  if (tok !== state.routeTok) return;
+  majTransferts();
+  finPage(tok);
+}
+function majTransferts() {
+  const box = document.getElementById("tr-liste"), r = state.route;
+  if (!box || !state.tr) return;
+  const { T, M } = state.tr, an = T.saison - 1;
+  const favR = new Set(((favoris("coureurs") && favoris("coureurs").liste()) || []).map(x => x.id));
+  const favE = new Set(((favoris("equipes") && favoris("equipes").liste()) || []).map(x => slugEquipe(x.n || "")));
+  const fiche = c => (M && c.rider_id ? M.get(c.rider_id) : null);
+  const nomDe_ = c => (fiche(c) || {}).n || nomCQ(c.nom);
+  const slug = r.eq ? slugEquipe(r.eq) : "";
+  const gardes = T.transferts.filter(t => {
+    const cotes = [...slugsCote(t.de), ...slugsCote(t.vers)];
+    if (r.fr && (t.coureur.nat || "") !== "FRA") return false;
+    if (r.eq) return cotes.includes(slug);
+    if (r.fav) return favR.has(t.coureur.rider_id) || cotes.some(x => favE.has(x));
+    return r.niveau === "all" || [t.de, t.vers].some(c => c && c.niveau === r.niveau);
+  }).sort((a, b) => a.coureur.nom.localeCompare(b.coureur.nom, "fr") || (a.date || "9").localeCompare(b.date || "9"));
+  const cote = (c, saison) => {
+    if (!c) return "—";
+    if (!c.nom) return esc(CATEGORIE_CQ[c.categorie] || "—");
+    const q = equipeDeLibelle(c.nom, an) || (c.nom_avant ? equipeDeLibelle(c.nom_avant, an) : null);   // même nom que dans nos données : fiche prouvée
+    const nom = q ? `<a class="tlink" href="${esc(hrefEquipeSaison(q.id, an, q.e.lignee))}">${esc(c.nom)}</a>` : esc(c.nom);
+    return `<span class="tr-eq">${slotMaillot(c.nom, saison)}${nom}</span>`;
+  };
+  const ligne = t => {
+    const c = t.coureur, f = fiche(c);
+    const quand = t.date ? `${t.date_type === "jusqu_au" ? "jusqu'au" : "depuis le"} ${dateCourte(t.date)} ${String(t.date).slice(0, 4)}` : "";
+    return `<div class="crow tr-row${c.nat === "FRA" ? " fr" : ""}">${drapeauIso3(c.nat)}<div><div class="nm">${f ? plink(c.rider_id, f.n) : esc(nomDe_(c))}</div>
+      <div class="tr-mv">${cote(t.de, an)}${t.type === "retraite" ? "" : `<span aria-label="vers">→</span>${cote(t.vers, t.en_saison ? an : T.saison)}`}</div>${quand ? `<div class="tr-date">${esc(quand)}</div>` : ""}</div></div>`;
+  };
+  const mouvements = gardes.filter(t => t.type !== "retraite"), retraites = gardes.filter(t => t.type === "retraite");
+  const vis = state.tout.tr ? mouvements : mouvements.slice(0, 50);
+  const arrets = (T.equipes_arretees || []).filter(n => !r.eq || slugEquipe(n) === slug);
+  box.innerHTML = `<div class="count-line">${num(mouvements.length)} mouvement${mouvements.length > 1 ? "s" : ""}</div>
+    ${vis.length ? `<div class="crows">${vis.map(ligne).join("")}</div>` : '<div class="empty card">Aucun mouvement.</div>'}
+    ${mouvements.length > 50 ? `<button class="more" data-action="tout" data-grp="tr">${state.tout.tr ? "Voir moins" : `Voir plus (${num(mouvements.length - 50)})`}</button>` : ""}
+    ${retraites.length ? htmlGroupe("Retraites", String(retraites.length), `<div class="crows">${retraites.map(ligne).join("")}</div>`, false, "retraites") : ""}
+    ${arrets.length && !r.fr && !r.fav ? htmlGroupe("Équipes qui arrêtent", String(arrets.length), `<ul class="arrets">${arrets.map(n => `<li>${slotMaillot(n, an)}${lienEquipe(n, an)}</li>`).join("")}</ul>`, false, "arrets-g") : ""}`;
+  majMaillotsAccueil();
+}
+/** Arrivées et départs de la saison suivante d'une équipe de la saison en cours, si son nom désigne UNE seule équipe de la liste ; null sinon. */
+async function mouvementsSuivants(eq) {
+  const T = await chargerTransferts();
+  if (!T) return null;
+  const S = eq.saisons[T.saison - 1];
+  if (!S) return null;
+  const s = slugEquipe(S.libelle || eq.nom), noms = new Set();
+  T.transferts.forEach(t => [t.de, t.vers].forEach(c => { if (c && c.nom && slugsCote(c).includes(s)) noms.add(c.nom); }));
+  if (noms.size !== 1) return null;
+  const nom = [...noms][0], M = await mapCoureursIdx().catch(() => null);
+  const des = k => T.transferts.filter(t => !t.en_saison && t[k] && t[k].nom === nom && !(t.de && t.vers && t.de.nom === nom && t.vers.nom === nom));
+  const A = des("vers"), D = des("de");
+  return A.length || D.length ? { saison: T.saison, A, D, M } : null;
+}
+function htmlMouvementsSuivants(X) {
+  const liste = (L, autre) => L.length ? `<ul>${L.map(t => {
+    const c = t.coureur, f = X.M && c.rider_id ? X.M.get(c.rider_id) : null, a = t[autre];
+    const ou = t.type === "retraite" ? "retraite" : a ? a.nom || CATEGORIE_CQ[a.categorie] || "" : "";
+    return `<li>${drapeauIso3(c.nat)}<span class="mv-n">${f ? plink(c.rider_id, f.n) : esc(nomCQ(c.nom))}${ou ? `<small class="dim">${esc(ou)}</small>` : ""}</span></li>`;
+  }).join("")}</ul>` : '<div class="none">Aucun</div>';
+  return `<details class="mv-an" data-mv="${esc(X.saison)}" open><summary><span>${esc(X.saison)}</span></summary><div class="mv-body"><div class="mv-grid">
+    <div class="mv-col in"><h3>Arrivées · ${X.A.length}</h3>${liste(X.A, "de")}</div><div class="mv-col out"><h3>Départs · ${X.D.length}</h3>${liste(X.D, "vers")}</div></div></div></details>`;
 }
 
 /* ================== coureurs : annuaire et Français ================== */
@@ -4678,6 +4836,7 @@ function majListeCoureurs(depuis) {
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(c => rowCoureur(c, r.tri)).join("")}</div>` : '<div class="empty card">Aucun coureur trouvé.</div>') + pagePlus(L.length - vis.length, "co-more", 100);
   }
   cacherFavoris(!!(r.q || r.nat || r.eq));
+  majFil();
   document.getElementById("co-count").textContent = `${num(L.length)} coureur${L.length > 1 ? "s" : ""}`;
 }
 async function pageCoureurs(r, tok) {
@@ -4720,9 +4879,41 @@ async function pageCoureurs(r, tok) {
           ${selectHref("co-tri", "Tri", [["pert", "Pertinence"], ["nom", "Nom"], ["vic", "Victoires"], ["uci", "Meilleur rang UCI"]].map(([k, l]) => [hrefCoureurs({ ...r, tri: k }), `Tri : ${l}`, r.tri === k]))}</div>
         <input class="search" id="co-eq" type="search" placeholder="Équipe (dernière saison connue)" aria-label="Filtrer par équipe" value="${esc(r.eq)}" autocomplete="off">
       </div></details></div>
-    <div class="count-line" id="co-count"></div><div id="co-list"></div></div>`;
+    <div id="co-fil"></div><div class="count-line" id="co-count"></div><div id="co-list"></div></div>`;
   majListeCoureurs();
   finPage(tok);
+  state.tout["fil-fr"] = state.tout["fil-forme"] = state.tout["fil-saison"] = false;
+  const [F] = await Promise.all([charger("fil_coureurs.json").catch(() => null), chargerMaillots().catch(() => null)]);
+  if (tok !== state.routeTok) return;
+  state.fil = F;
+  majFil();
+}
+/** « Les Français », « En forme », « Saison » (data/fil_coureurs.json) : mêmes blocs et même ordre que la page Joueurs du football ; cachés pendant une recherche. */
+function majFil() {
+  const box = document.getElementById("co-fil"), F = state.fil, r = state.route;
+  if (!box || !r) return;
+  if (!F || r.q || r.nat || r.eq || r.act) { box.innerHTML = ""; return; }
+  const fr = F.francais || {}, forme = F.forme || {}, saison = F.saison || {};
+  const bloc = (cle, titreB, lignes) => {
+    if (!lignes.length) return "";
+    const vis = state.tout[cle] ? lignes : lignes.slice(0, 10);
+    return `<section data-fil="${cle}"><h2 class="h-sec">${esc(titreB)}</h2><div class="crows">${vis.join("")}</div>${htmlVoirPlus(cle, lignes.length)}</section>`;
+  };
+  const CLASSEMENT = { gc: "Général", points: "Points", mountain: "Montagne", youth: "Jeunes" };
+  const ligne = (c, droite, sous) => `<div class="crow fil-l${c.fr ? " fr" : ""}">${flag(c.flag, c.nat || "")}
+    <div><div class="nm">${plink(c.rider_id, c.nom)}</div>${c.equipe ? `<div class="sm"><span class="fil-eq">${slotMaillot(c.equipe, saison.saison)}${esc(nomAffiche(c.equipe))}</span></div>` : ""}${sous || ""}</div><div class="rt">${droite}</div></div>`;
+  const resultat = x => {
+    const etape = x.classement === "stage" && x.etape != null ? x.etape : "";
+    const cible = x.classement !== "stage" ? "F" : etape;
+    const lib = etape !== "" ? `Étape ${etape}` : CLASSEMENT[x.classement] || "";
+    return `<a class="fil-res" href="${esc(hrefCourse(x.course_id, cible))}" data-open="${esc(x.course_id)}" data-stage="${esc(cible)}" data-vsub="${esc(x.classement)}"><b>${esc(rang(x.rang))}</b> ${esc([nomC(x.course), lib, dateCourte(x.date)].filter(Boolean).join(" · "))}</a>`;
+  };
+  box.innerHTML = `<div class="fil">${
+    bloc("fil-fr", `Les Français · ${fr.hors_saison ? plage(fr.du, fr.au) : "7 derniers jours"}`, (fr.coureurs || []).map(c => ligne(c, "", (c.resultats || []).map(resultat).join(""))))
+    + bloc("fil-forme", "En forme · 30 jours", (forme.coureurs || []).map(c => ligne(c, `<b>${esc(num(c.points))}</b>pts`)))
+    + bloc("fil-saison", `Saison ${saison.saison || ""}`, (saison.coureurs || []).map(c => ligne(c, `<b>${esc(c.victoires)} vic.</b>${c.podiums != null ? `${esc(c.podiums)} podiums` : ""}`)))
+  }</div>`;
+  majMaillotsAccueil();
 }
 
 /* ================== classements : UCI (actuel, fin de saison, instantanés) et FDJ United Series ================== */
@@ -4853,6 +5044,8 @@ document.addEventListener("click", e => {
   else if (a === "tout") {
     const k = t.dataset.grp; state.tout[k] = !state.tout[k];
     if (k === "uci") majContenuCoureur();
+    else if (k.startsWith("fil-")) majFil();
+    else if (k === "tr") majTransferts();
     else { cible().querySelector(".fr-vue").innerHTML = renderFrancais(); }
   }
   else if (a === "retry") { routeur({ garder: true }); }
