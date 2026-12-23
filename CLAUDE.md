@@ -273,7 +273,7 @@ Fichiers publiés (`data/`, écrits uniquement par le pipeline ; schéma : `docs
 - Saison : bornes officielles UCI (`uci.season_bounds` / `season_for`). Intersaison (nouvelle saison commencée sans
   course WT / Pro / FDJ courue, novembre-janvier) : la saison précédente reste `current`, la nouvelle est aussi
   collectée et proposée dans le Calendrier. Courses à venir réparties par saison. Aucune action au changement d'année.
-- Gemini seulement pour les étapes des 3 derniers jours ; repli déterministe pour l'historique. Pas de push pour
+- Gemini seulement pour les étapes des 3 derniers jours ET (`agents_flash.merite_ia`, décision 6A) les courses WorldTour ou avec un Français dans le top 10 de l'étape / du général final ; repli déterministe pour l'historique. Pas de push pour
   un rattrapage (nouveautés de plus de 2 jours).
 
 ## Sources : règles et pièges vérifiés
