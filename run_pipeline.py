@@ -9,6 +9,7 @@ import datetime as dt
 import sys
 
 import collector
+import evenements
 import netutil
 import publication
 
@@ -86,6 +87,10 @@ def main() -> None:
                   budget_min=a.budget_min)
     if a.no_notify:
         publication.ignorer_nouvelles(deja)
+    try:                                         # alertes de l'appli (data/evenements.json) : jamais bloquant
+        evenements.ecrire(muet=a.no_notify)
+    except Exception as e:
+        print(f"[WARN] evenements.json non mis à jour : {e!r}")
 
 
 if __name__ == "__main__":
