@@ -1003,6 +1003,12 @@ details.pav .poi:first-of-type { border-top: 0; }
 .cm-corps.fe-corps { padding: 0; }
 .fe-titre { display: block; padding: 10px 0 2px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.fe-ouverte #to-top { display: none; }
+.fav { display: flex; flex-direction: column; gap: var(--sp2); }
+.fav-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); }
+.fav-org { min-height: 44px; padding: 0 var(--sp3); background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.fav-fls { display: flex; gap: var(--sp2); position: relative; z-index: 2; }
+.fav-fl { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--s2); color: var(--tx); font-size: 1.1rem; cursor: pointer; }
+.fav-fl:disabled { opacity: .35; cursor: default; }
 </style>
 </head>
 <body>
@@ -1305,6 +1311,7 @@ function drapeauIso3(n) {
   const h = DRAPEAUX_HIST[String(n || "").toLowerCase()];      // pays disparu : drapeau et nom d'époque
   return h ? flag("h-" + String(n).toLowerCase(), h.nom) : `<span class="cc">${esc(n || "")}</span>`;
 }
+const drapeauIso3Code = n => ISO3[n] || (DRAPEAUX_HIST[String(n || "").toLowerCase()] ? "h-" + String(n).toLowerCase() : "");
 async function chargerRanking() {
   if (state.ranking !== undefined) return state.ranking;
   try { state.ranking = await charger("ranking.json"); }
@@ -1780,6 +1787,7 @@ function renderFiche() {
   const tabs = onglets(c, sel);
   if (!tabs.find(t => t.cle === state.sub)) state.sub = (tabs[0] || {}).cle || null;
   const entete = htmlEnteteEtape(c, stage, sel);
+  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: c.name, f: c.flag || "" });
   const tp = c.race_type === "stage_race" ? `<span class="badge ${c.status === "in_progress" ? "live" : ""}">${c.status === "in_progress" ? "en cours" : "terminée"}</span>` : "";
   const subtabs = tabs.length ? htmlOngletsCourse(c, tabs, state.sub) : "";
   const nPart = state.sub === "participants" ? participantsCourse(c).filter(x => !state.frOnly || (x.ref && x.ref.is_french)).length : 0;
@@ -2995,6 +3003,7 @@ function renderCoureur() {
   }
   if (!defs.some(d => d.k === state.rtab)) state.rtab = defs[0].k;
   const A = articleCoureur(cr);
+  poserEtoile("coureurs", { id: state.route.id, n: h.name, f: h.flag || "" });
   body.innerHTML = htmlArticle({ head: A.head, infobox: A.infobox,
     main: `${tuilesCoureur(cr)}${htmlOnglets(defs, state.rtab, "rtab", "rtabs", "rcontent")}<div class="tabcontent" id="rcontent" role="tabpanel"></div>` });
   majContenuCoureur();
@@ -3089,6 +3098,7 @@ async function pageCoureurHistorique(r, tok) {
   if (tok !== state.routeTok) return;
   if (!f) { main.innerHTML = `<div class="pg"><div class="vide">Pas d'archives pour ce coureur</div></div>`; finPage(tok); return; }
   titre(f.name);
+  poserEtoile("coureurs", { id, n: f.name, f: f.flag || "" });
   const nat = [].concat(f.nationality || []);
   const naiss = f.birth_date ? dateWd(f.birth_date, f.birth_precision) : "", deces = f.death_date ? dateWd(f.death_date, f.death_precision) : "";
   const P = f.palmares_historique || [];
@@ -3263,6 +3273,7 @@ function renderEpreuve() {
   }
   const C = ep.C, A = articleEpreuve(ep);
   titre(nomRecent(C, ep.cle));
+  poserEtoile("courses", { id: ep.cle, n: nomRecent(C, ep.cle), f: drapeauIso3Code(C.pays) });
   const defs = ongletsEpreuve(ep);
   if (!defs.length) { body.innerHTML = htmlArticle({ head: A.head, infobox: A.infobox, main: `${htmlVide("Aucune édition terminée dans nos données.")}`, navbox: A.navbox }); return; }
   if (!defs.some(d => d.k === state.etab)) state.etab = defs[0].k;
@@ -3552,6 +3563,7 @@ function renderEquipe() {
   }
   eq.y = r.s != null && eq.saisons[r.s] ? r.s : eq.annees[0];
   titre(eq.type === "lignee" ? eq.nom : `${eq.nom} ${eq.y}`);
+  poserEtoile("equipes", { id: r.qid || r.id, n: eq.nom, f: drapeauIso3Code(eq.pays) });
   const A = articleEquipe(eq), defs = ongletsEquipe(eq);
   if (!defs.some(d => d.k === state.eqtab)) state.eqtab = (defs[0] || {}).k || "effectif";
   const meme = eq.memeNom && eq.memeNom.length
@@ -3805,6 +3817,47 @@ function finPage(tok) {
 }
 const PAGES = { accueil: pageAccueil, courses: pageCourses, epreuve: pageEpreuve, course: pageCourse, equipes: pageEquipes, coureurs: pageCoureurs,
   coureur: pageCoureur, equipe: pageArticleEquipe, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
+
+/* ================== favoris (socle commun) ================== */
+const FAV = { coureurs: "velo-favoris-coureurs", equipes: "velo-favoris-equipes", courses: "velo-favoris-courses" };
+const favoris = type => (window.Commun && typeof window.Commun.favoris === "function" ? window.Commun.favoris(FAV[type], { max: 100 }) : null);
+const ETOILE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
+let favEdit = "";   // type en cours de réorganisation
+/** Étoile de la feuille au premier plan : `entree` = copie légère {id, n, f}. */
+function poserEtoile(type, entree) {
+  const v = state.vue, F = v && favoris(type);
+  if (!F) return;
+  if (!v.etoile) {
+    v.etoile = document.createElement("button"); v.etoile.type = "button"; v.etoile.className = "cm-action fe-etoile"; v.etoile.innerHTML = ETOILE;
+    v.etoile.addEventListener("click", () => { const { type: t, entree: e } = v.fav; favoris(t).bascule(e); majEtoile(v); });
+    v.F.actions.prepend(v.etoile);
+  }
+  v.fav = { type, entree };
+  majEtoile(v);
+}
+function majEtoile(v) {
+  if (!v.etoile || !v.fav) return;
+  const oui = favoris(v.fav.type).a(v.fav.entree.id);
+  v.etoile.setAttribute("aria-pressed", String(oui));
+  v.etoile.setAttribute("aria-label", oui ? "Retirer des favoris" : "Ajouter aux favoris");
+}
+const hrefFav = { coureurs: e => `#coureur/${e.id}`, equipes: e => `#equipe/${e.id}`, courses: e => hrefEpreuve(e.id) };
+function htmlFavoris(type) {
+  const F = favoris(type), L = (F ? F.liste() : []).filter(e => typeof e.id === "string" && typeof e.n === "string");
+  if (!L.length) return "";
+  const ed = favEdit === type && L.length > 1;
+  const b = (e, d, i) => `<button type="button" class="fav-fl" data-action="fav-dep" data-type="${type}" data-id="${esc(e.id)}" data-d="${d}" aria-label="${d < 0 ? "Monter" : "Descendre"} ${esc(e.n)}"${(d < 0 ? i === 0 : i === L.length - 1) ? " disabled" : ""}>${d < 0 ? "↑" : "↓"}</button>`;
+  return `<section class="fav"><div class="fav-tete"><h2 class="sec-h">Favoris</h2>${L.length > 1 ? `<button type="button" class="fav-org" data-action="fav-edit" data-type="${type}">${ed ? "Terminé" : "Réorganiser"}</button>` : ""}</div>
+    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(e.n)}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
+}
+const cacherFavoris = oui => cible().querySelectorAll(".fav-slot").forEach(n => { n.hidden = oui; });
+/** Emplacement rempli par majFavoris (page de fond comprise). */
+const slotFavoris = type => `<div class="fav-slot" data-fav="${type}">${htmlFavoris(type)}</div>`;
+function majFavoris() {
+  document.querySelectorAll(".fav-slot").forEach(n => { n.innerHTML = htmlFavoris(n.dataset.fav); });
+  if (state.vue) majEtoile(state.vue);
+}
+function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t); if (F && F.surChangement) F.surChangement(majFavoris); }); }
 
 /* ================== feuilles (socle commun) ================== */
 /* Comme au football : les fiches (course, épreuve, coureur, équipe) s'ouvrent en feuilles empilables par-dessus la page de fond. Une feuille = une entrée
@@ -4307,6 +4360,7 @@ function majListeEpreuves(depuis) {
     const vis = L.slice(0, state.limitListe);
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(rowEpreuve).join("")}</div>` : '<div class="empty card">Aucune épreuve trouvée.</div>') + pagePlus(L.length - vis.length, "ep-more", 100);
   }
+  cacherFavoris(!!(r.q || r.pays || r.cat !== "all"));
   document.getElementById("ep-count").textContent = `${num(L.length)} épreuve${L.length > 1 ? "s" : ""}`;
 }
 async function pageEpreuves(r, tok) {
@@ -4326,7 +4380,7 @@ async function pageEpreuves(r, tok) {
   const cats = CATS.filter(c => E.some(e => catEpreuve(e) === c));
   const pays = [...new Set(E.map(e => e.pays).filter(Boolean))].sort((a, b) => nomPays(a).localeCompare(nomPays(b), "fr"));
   main.innerHTML = `<div class="pg">${enteteListe("Courses", "Épreuves")}
-    ${vues}
+    ${vues}${slotFavoris("courses")}
     <div class="tools">
       <input class="search" id="ep-q" type="search" placeholder="Rechercher une épreuve" aria-label="Rechercher une épreuve" value="${esc(r.q)}" autocomplete="off">
       ${chipsCat(cats, r.cat, c => hrefCourses({ ...r, cat: c }))}
@@ -4377,6 +4431,7 @@ function majListeEquipes() {
   const cherche = !!r.q.trim() || r.cat !== "all";   // recherche ou filtre : les groupes qui ont un résultat s'ouvrent
   box.innerHTML = G.length ? G.map(([lab, l], i) => htmlGroupe(lab, `${l.length} équipe${l.length > 1 ? "s" : ""}`, `<div class="crows">${l.map(rowEquipe).join("")}</div>`, cherche || i === 0)).join("")
     : '<div class="empty card">Aucune équipe trouvée.</div>';
+  cacherFavoris(cherche);
   document.getElementById("eq-count").textContent = `${num(L.length)} équipe${L.length > 1 ? "s" : ""}`;
   majMaillotsAccueil();
 }
@@ -4396,7 +4451,7 @@ async function pageEquipes(r, tok) {
   titre(`Équipes ${y}`);
   state.limitListe = 100;
   const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && e.cat === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
-  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}
+  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${slotFavoris("equipes")}
     <div class="tools"><div class="two">${selectHref("eq-saison", "Saison", ys.map(s => [hrefEquipes({ ...r2, saison: s, cat: "all" }), String(s), s === y]))}
       ${selectHref("eq-tri", "Tri", [["nom", "Nom"], ["vic", "Victoires"], ["cou", "Coureurs"]].map(([k, l]) => [hrefEquipes({ ...r2, tri: k }), `Tri : ${l}`, r2.tri === k]))}</div>
       <input class="search" id="eq-q" type="search" placeholder="Rechercher une équipe" aria-label="Rechercher une équipe" value="${esc(r.q)}" autocomplete="off">
@@ -4452,6 +4507,7 @@ function majListeCoureurs(depuis) {
     const vis = L.slice(0, state.limitListe);
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(c => rowCoureur(c, r.tri)).join("")}</div>` : '<div class="empty card">Aucun coureur trouvé.</div>') + pagePlus(L.length - vis.length, "co-more", 100);
   }
+  cacherFavoris(!!(r.q || r.nat || r.eq));
   document.getElementById("co-count").textContent = `${num(L.length)} coureur${L.length > 1 ? "s" : ""}`;
 }
 async function pageCoureurs(r, tok) {
@@ -4468,7 +4524,7 @@ async function pageCoureurs(r, tok) {
     }
     if (tok !== state.routeTok) return;
     state.tout["fr-cl"] = state.tout["fr-nc"] = false;
-    main.innerHTML = `<div class="pg">${tete}<div class="fr-vue pg">${renderFrancais()}</div></div>`;
+    main.innerHTML = `<div class="pg">${tete}${slotFavoris("coureurs")}<div class="fr-vue pg">${renderFrancais()}</div></div>`;
     finPage(tok);
     return;
   }
@@ -4486,7 +4542,7 @@ async function pageCoureurs(r, tok) {
   const nats = [...N.keys()].sort((a, b) => nomPays(a).localeCompare(nomPays(b), "fr"));
   const bascule = (cle, val) => hrefCoureurs({ ...r, [cle]: r[cle] === val ? "" : val });
   const nbFiltres = (r.nat && r.nat !== "FRA" ? 1 : 0) + (r.eq ? 1 : 0) + (r.tri && r.tri !== "pert" ? 1 : 0);
-  main.innerHTML = `<div class="pg">${tete}
+  main.innerHTML = `<div class="pg">${tete}${slotFavoris("coureurs")}
     <div class="tools"><input class="search" id="co-q" type="search" placeholder="Rechercher un coureur" aria-label="Rechercher un coureur" value="${esc(r.q)}" autocomplete="off">
       <div class="chips">${chipHref(bascule("nat", "FRA"), "Français", r.nat === "FRA")}${chipHref(bascule("act", "1"), "Actifs", r.act === "1")}${chipHref(bascule("act", "0"), "Anciens", r.act === "0")}</div>
       <details class="flt-more"${nbFiltres ? " open" : ""}><summary>Filtres et tri${nbFiltres ? ` (${nbFiltres})` : ""}</summary><div class="flt-body">
@@ -4587,6 +4643,13 @@ document.addEventListener("click", e => {
   if (!t) return;
   if (t.tagName === "A" && t.dataset.open && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   if (t.dataset.cgo) { remplacer(t.dataset.cgo); return; }
+  if (t.dataset.action === "fav-edit") { favEdit = favEdit === t.dataset.type ? "" : t.dataset.type; majFavoris(); return; }
+  if (t.dataset.action === "fav-dep") {
+    const { type, id, d } = t.dataset; favoris(type).deplacer(id, +d); majFavoris();
+    const b = document.querySelector(`[data-action="fav-dep"][data-id="${CSS.escape(id)}"][data-d="${d}"]:not([disabled])`) || document.querySelector(`[data-action="fav-dep"][data-id="${CSS.escape(id)}"]:not([disabled])`);
+    if (b) b.focus();
+    return;
+  }
   if (t.dataset.rtab) { choisirOngletCoureur(t.dataset.rtab); return; }
   if (t.dataset.etab) { choisirOngletEpreuve(t.dataset.etab); return; }
   if (t.dataset.qtab) { choisirOngletEquipe(t.dataset.qtab); return; }
@@ -4756,6 +4819,7 @@ async function init() {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     window.addEventListener("hashchange", () => routeur());
     window.addEventListener("popstate", () => routeur());
+    ecouterFavoris();
   }
   routeur();
 }
