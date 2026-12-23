@@ -24,6 +24,7 @@ reste dans la liste avec ce champ à None, jamais complété par une valeur inve
 """
 
 import datetime
+import os
 import html
 import re
 import time
@@ -702,6 +703,31 @@ def _meme_cle(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
             and _jours_proches(a["start_date"], b["start_date"]) and _jours_proches(a["end_date"], b["end_date"]))
 
 
+def _meme_alias(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Deux noms d'une même course d'après alias_courses.json (liste explicite), même jour de départ, même pays, même
+    classe. Seule la LNC peut laisser pays et classe vides. La date de fin peut différer d'une page à l'autre."""
+    import collector
+    if not a.get("start_date") or a.get("start_date") != b.get("start_date"):
+        return False
+    for champ in ("country", "uci_class"):
+        x, y = a.get(champ), b.get(champ)
+        if x != y and not ((x is None and a.get("source") == "lnc") or (y is None and b.get("source") == "lnc")):
+            return False
+    pays = a.get("country") or b.get("country")
+    alias = collector.charger_alias(os.path.join(os.path.dirname(os.path.abspath(__file__)), "alias_courses.json"))
+    ka, kb = (collector.cle_edition(x.get("name") or "", pays) for x in (a, b))
+    return alias.get(ka, ka) == alias.get(kb, kb)
+
+
+def _finit_grand_tour(c: Dict[str, Any]) -> bool:
+    """Trois semaines, arrivée un dimanche."""
+    try:
+        debut, fin = (datetime.date.fromisoformat(c[k]) for k in ("start_date", "end_date"))
+    except (KeyError, TypeError, ValueError):
+        return False
+    return (fin - debut).days >= 20 and fin.weekday() == 6
+
+
 def _dedoublonner(courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Même course : début à ± 1 jour et nom normalisé identique ou très proche ; ou, entre deux sources différentes
     (EN / FR), mêmes dates, pays et classe s'il n'y a qu'une seule candidate de chaque côté. On garde la mieux
@@ -725,7 +751,10 @@ def _dedoublonner(courses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         for g in gardees:
             if (_jours_proches(g["start_date"], c["start_date"]) and (
                     netutil.normalize(g["name"]) == netutil.normalize(c["name"])
-                    or selection._noms_proches(g["name"], c["name"]))) or meme_cle_unique(g, c):
+                    or selection._noms_proches(g["name"], c["name"]))) or meme_cle_unique(g, c) or _meme_alias(g, c):
+                # fins divergentes d'une course de plus de deux semaines : celle qui tombe un dimanche, comme tout grand tour
+                if g.get("end_date") != c.get("end_date") and _finit_grand_tour(c) and not _finit_grand_tour(g):
+                    g["end_date"] = c["end_date"]
                 for champ in _CHAMPS_FUSION:
                     if g.get(champ) is None and c.get(champ) is not None:
                         g[champ] = c[champ]
@@ -769,7 +798,27 @@ def list_upcoming(today: datetime.date) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------------------------- tests locaux
+def _tests_alias() -> None:
+    def c(nom, debut, fin=None, pays="FRA", classe="1.2", source="wikipedia"):
+        return {"name": nom, "country": pays, "uci_class": classe, "category": ".2", "start_date": debut,
+                "end_date": fin or debut, "source": source}
+    n = lambda *x: len(_dedoublonner(list(x)))
+    assert n(c("Grand Prix de Lillers-Souvenir Bruno Comini", "2027-03-07", source="wikipedia-fr"),
+             c("Grand Prix de la Ville de Lillers", "2027-03-07")) == 1
+    assert n(c("GP du Morbihan", "2027-05-08"), c("Grand Prix du Morbihan", "2027-05-08", source="wikipedia-fr")) == 1
+    assert n(c("Vuelta a España", "2027-09-04", "2027-09-24", "ESP", "2.UWT"),
+             c("Tour d'Espagne", "2027-09-04", "2027-09-26", "ESP", "2.UWT", "wikipedia-fr")) == 1
+    vuelta = [c("Vuelta a España", "2027-09-04", "2027-09-24", "ESP", "2.UWT"), c("Tour d'Espagne", "2027-09-04", "2027-09-26", "ESP", "2.UWT", "wikipedia-fr")]
+    assert [x["end_date"] for x in _dedoublonner(vuelta)] == ["2027-09-26"]      # le 24 est un vendredi
+    assert n(c("Tre Valli Varesine", "2027-10-05", pays="ITA"), c("Trois vallées varésines", "2027-10-05", pays="ITA", source="wikipedia-fr")) == 1
+    assert n(c("GP de Denain", "2027-03-18"), c("Grand Prix de Denain - Porte du Hainaut", "2027-03-18", pays=None, classe=None, source="lnc")) == 1
+    # deux dates différentes : deux courses
+    assert n(c("Tour de Bretagne", "2027-03-25", "2027-04-01"), c("Tour de Bretagne", "2027-04-25", "2027-05-01", source="wikipedia-fr")) == 2
+    assert n(c("GP du Morbihan", "2027-05-08"), c("Grand Prix du Morbihan", "2027-05-09", classe="1.1", source="wikipedia-fr")) == 2
+
+
 def _tests() -> None:
+    _tests_alias()
     assert parse_dates("19–24 January", 2027) == ("2027-01-19", "2027-01-24")
     assert parse_dates("2 July – 25 July", 2027) == ("2027-07-02", "2027-07-25")
     assert parse_dates("31 Jan – 2 Feb", 2027) == ("2027-01-31", "2027-02-02")

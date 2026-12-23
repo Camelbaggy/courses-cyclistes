@@ -77,7 +77,7 @@ def noter_etapes(race: dict, notified: set, attente: dict, today: dt.date) -> in
         cle = f"{race['id']}:{uci.ref_etape(st)}"
         if cle in notified or cle in attente:
             continue
-        if _recente(st.get("date"), today):
+        if _recente(st.get("date"), today) and not st.get("cancelled"):
             attente[cle] = {"race_id": race["id"], "date": st.get("date")}
             n += 1
         else:

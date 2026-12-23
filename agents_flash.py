@@ -20,6 +20,7 @@ Budget : `AI_BUDGET_SECONDS` (900 s par défaut ; 0 = aucun appel). Le chrono d�
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -167,6 +168,20 @@ def fmt_time(s: Optional[int]) -> str:
     h, rest = divmod(int(s), 3600)
     m, sec = divmod(rest, 60)
     return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def fmt_duree(s: Optional[int]) -> str:
+    """Temps total écrit en français (résumé automatique) : « 3 h 52 min 38 s », « 12 min 05 s »."""
+    if s is None:
+        return ""
+    h, rest = divmod(int(s), 3600)
+    m, sec = divmod(rest, 60)
+    if h:
+        return f"{h} h {m:02d} min {sec:02d} s"
+    return f"{m} min {sec:02d} s" if m else f"{sec} s"
+
+
+MAX_ABANDONS_NOMMES = 3
 
 
 def fmt_gap(s: Optional[int]) -> str:
@@ -595,6 +610,12 @@ def _stage_phrase(stage: Dict[str, Any]) -> str:
 
 def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     """Résumé narratif déterministe (3 à 5 phrases) construit uniquement avec les classements."""
+    annulee = _stage_of(race, stage_index)
+    if annulee and annulee.get("cancelled"):
+        nom = race.get("name") or "la course"
+        if race.get("race_type") == "one_day" or annulee.get("number") is None:
+            return f"{nom} : course annulée."
+        return f"{nom}, {_lc_first(_stage_label(annulee))} : étape annulée."
     f = stage_facts(race, stage_index)
     if not f:
         return ""
@@ -604,7 +625,7 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     sentences: List[str] = []
 
     # 1. victoire
-    t = fmt_time(f["winner_row"].get("time_s"))
+    t = fmt_duree(f["winner_row"].get("time_s"))
     kind = STAGE_TYPE_FR.get(stage.get("type")) if stage.get("type") in ("itt", "ttt") else None
     head = race_name if one_day else f"{race_name}, {_lc_first(_stage_label(stage))}"
     s1 = f"{head} : {w['name']} s'impose"
@@ -681,23 +702,32 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     if fr_bits:
         sentences.append(". ".join(fr_bits) + ".")
 
-    # 5. abandons
+    # 5. abandons : au plus MAX_ABANDONS_NOMMES Français nommés (favoris d'abord), le reste compté
     out_bits = []
     simples: Dict[str, List[str]] = {}
-    for row, r in f["french_out"]:
+    nommes = 0
+    for row, r in sorted(f["french_out"], key=lambda x: f["favorites"].get(x[0].get("rider_id")) or 10 ** 6):
         fav = f["favorites"].get(row.get("rider_id"))
-        if fav:
+        if fav and nommes < MAX_ABANDONS_NOMMES:
+            nommes += 1
             out_bits.append(f"le Français {r['name']} {STATUS_VERB[row['status']]} alors qu'il était "
                             f"{_ord(fav)} du général avant l'étape")
         else:
             simples.setdefault(row["status"], []).append(r["name"])
     for status, noms in simples.items():
-        if len(noms) == 1:
-            out_bits.append(f"le Français {noms[0]} {STATUS_VERB[status]}")
+        cites = noms[:max(MAX_ABANDONS_NOMMES - nommes, 0)]
+        nommes += len(cites)
+        reste = len(noms) - len(cites)
+        verbe = STATUS_VERB[status] if len(noms) == 1 else STATUS_VERB_PLURIEL.get(status, STATUS_VERB[status])
+        if not cites:
+            autres = "autre Français" if reste == 1 else "autres Français"
+            out_bits.append(f"{reste} {autres} {verbe if reste > 1 else STATUS_VERB[status]}")
+        elif reste:
+            out_bits.append(f"les Français {', '.join(cites)} et {reste} autre{'s' if reste > 1 else ''} {verbe}")
+        elif len(cites) == 1:
+            out_bits.append(f"le Français {cites[0]} {verbe}")
         else:
-            liste = ", ".join(noms[:-1]) + " et " + noms[-1]
-            verbe = STATUS_VERB_PLURIEL.get(status, STATUS_VERB[status])
-            out_bits.append(f"les Français {liste} {verbe}")
+            out_bits.append(f"les Français {', '.join(cites[:-1])} et {cites[-1]} {verbe}")
     for row, r in f["fav_out"]:
         out_bits.append(f"{r['name']}, {_ord(f['favorites'][row['rider_id']])} du général avant l'étape, "
                         f"{STATUS_VERB[row['status']]}")
@@ -803,3 +833,25 @@ def build_notification(new_items: List[Tuple[Dict[str, Any], int]]) -> Dict[str,
         flag = "🇫🇷 " if e["french_win"] else ""
         lines.append(f"{e['head']} : {flag}{e['winner']}" + (f" — {extra}" if extra else ""))
     return {"send": True, "title": f"Cyclisme : {len(entries)} nouveaux résultats", "message": "\n".join(lines)}
+
+
+def _tests() -> None:
+    """python agents_flash.py --test : repli déterministe (temps en français, abandons français plafonnés)."""
+    assert fmt_duree(13958) == "3 h 52 min 38 s" and fmt_duree(725) == "12 min 05 s" and fmt_duree(9) == "9 s"
+    riders = {f"f{i}": {"name": f"Coureur {i}", "nationality": "FRA", "is_french": True, "team": None} for i in range(8)}
+    riders["g"] = {"name": "Gagnant Test", "nationality": "BEL", "is_french": False, "team": None}
+    lignes = [{"rank": 1, "rider_id": "g", "time_s": 13958}]
+    lignes += [{"rank": None, "status": "DNF", "rider_id": f"f{i}"} for i in range(8)]
+    race = {"id": "uci-1", "name": "Course test", "race_type": "one_day", "riders": riders, "status": "finished",
+            "stages": [{"number": None, "name": "Course", "date": "2026-01-01", "type": "road",
+                        "results": {"stage": lignes}}]}
+    texte = build_fallback_summary(race, 0)
+    assert "3 h 52 min 38 s" in texte, texte
+    assert "Coureur 0, Coureur 1, Coureur 2 et 5 autres" in texte and "Coureur 3" not in texte, texte
+    race["stages"][0].update(cancelled=True, results={"stage": []})
+    assert build_fallback_summary(race, 0) == "Course test : course annulée."
+    print("[OK] agents_flash.py : tests locaux réussis")
+
+
+if __name__ == "__main__" and "--test" in sys.argv:
+    _tests()
