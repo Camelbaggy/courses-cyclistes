@@ -72,7 +72,9 @@ header.top {
 .dnav a:hover { background: var(--s2); color: var(--tx); }
 .dnav a.on { color: var(--accent); background: var(--accent-soft); }
 .top-r { margin-left: auto; display: flex; align-items: center; gap: var(--sp1); min-width: 0; }
-#maj { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maj { min-height: 44px; min-width: 44px; padding: 0 6px; border: 0; background: none; cursor: pointer; font: inherit; font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maj[hidden] { display: none; }
+#maj.tourne { opacity: .5; }
 .bnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--s1); border-top: 1px solid var(--line); padding: 0 var(--sai-r) var(--sai-b) var(--sai-l);
@@ -91,7 +93,7 @@ main { max-width: 1040px; margin: 0 auto; padding: var(--sp4) calc(var(--sp4) + 
   .bnav { display: none; }
   main { padding-top: var(--sp5); }
 }
-@media (max-width: 400px) { #maj { display: none; } }
+@media (max-width: 400px) { #maj .maj-h { display: none; } }
 
 /* ---------- cartes ---------- */
 .card {
@@ -278,7 +280,7 @@ details.nc summary { cursor: pointer; font-size: .8rem; font-weight: 700; color:
 
 /* ---------- navigation (étape 3) : recherche d'en-tête, retour mobile, sous-navigation, haut de page ---------- */
 .hs { display: none; position: relative; align-items: center; width: 240px; flex: 0 1 240px; min-width: 0; }
-@media (min-width: 880px) and (max-width: 1179px) { #maj { display: none; } body[data-back="1"] .brand span { display: none !important; } }
+@media (min-width: 880px) and (max-width: 1179px) { #maj .maj-h { display: none; } body[data-back="1"] .brand span { display: none !important; } }
 .hs svg { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--tx3); pointer-events: none; }
 .hs input { width: 100%; height: 36px; padding: 0 12px 0 34px; border-radius: 99px; background: var(--s2); border: 1px solid var(--line); color: var(--tx); font: inherit; font-size: .88rem; }
 .hs input:focus { outline: none; border-color: var(--accent); }
@@ -1021,7 +1023,7 @@ body.fe-ouverte #to-top { display: none; }
     <button class="btn-ico" id="back-btn" data-action="back" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <a class="brand" href="#/" aria-label="Cyclisme, accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16.5" r="3.6"/><circle cx="18" cy="16.5" r="3.6"/><path d="M6 16.5 9.6 8h5.2l3.2 8.5M9.6 8H7.4M14.8 8l-3.1 8.5h-5.7"/></svg><span>Cyclisme</span></a>
     <nav class="dnav" id="dnav" aria-label="Navigation principale"><a href="#/" data-nav="accueil">Accueil</a><a href="#courses" data-nav="courses">Courses</a><a href="#equipes" data-nav="equipes">Équipes</a><a href="#coureurs" data-nav="coureurs">Coureurs</a><a href="#classements" data-nav="classements">Classements</a></nav>
-    <div class="top-r"><span id="maj"></span>
+    <div class="top-r"><button type="button" id="maj" data-action="actualiser" hidden></button>
       <label class="hs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input type="search" id="hsearch" placeholder="Coureur, équipe, course…" aria-label="Rechercher un coureur, une équipe ou une course" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <button class="btn-ico" id="open-search" data-action="search" aria-label="Rechercher un coureur, une équipe ou une course"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></button></div>
   </div>
@@ -1165,12 +1167,14 @@ const cache = {
 function urlDonnee(chemin) {
   return chemin.startsWith("archives/") ? `${BASE_ARCHIVES}/${chemin.slice(9)}` : `${BASE}/${chemin}`;
 }
-async function charger(chemin) {
-  if (cache.has(chemin)) return cache.get(chemin);
-  const url = urlDonnee(chemin);
+/** Fichier publié une fois pour toutes (jamais relu). */
+function immuable(chemin) {
   const rel = chemin.startsWith("archives/") ? chemin.slice(9) : chemin;
-  const immuable = /^\d{4}\/races\//.test(rel) || /^entites\/classements\/\d{4}\/(?!index\.json$|etat\.json$)/.test(rel) || /^entites\/editions_pre2009\//.test(rel) || /^sources\/bdd_pre2009\/editions\//.test(rel);
-  const p = fetch(url, { cache: immuable ? "default" : "no-cache" }).then(r => {
+  return /^\d{4}\/races\//.test(rel) || /^entites\/classements\/\d{4}\/(?!index\.json$|etat\.json$)/.test(rel) || /^entites\/editions_pre2009\//.test(rel) || /^sources\/bdd_pre2009\/editions\//.test(rel);
+}
+function lireReseau(chemin) {
+  const url = urlDonnee(chemin);
+  return fetch(url, { cache: immuable(chemin) ? "default" : "no-cache" }).then(r => {
     if (!r.ok) { const e = new Error(`HTTP ${r.status} pour ${url}`); e.status = r.status; throw e; }
     return r.json();
   }, err => {   // réseau, CORS, site injoignable (pas de statut HTTP)
@@ -1179,6 +1183,10 @@ async function charger(chemin) {
     e.reseau = true;
     throw e;
   });
+}
+async function charger(chemin) {
+  if (cache.has(chemin)) return cache.get(chemin);
+  const p = lireReseau(chemin);
   cache.set(chemin, p);
   p.catch(() => cache.delete(chemin));   // une erreur n'est pas mise en cache
   return p;
@@ -2411,7 +2419,8 @@ async function pageCourse(r, tok) {
         ? '<div class="vide">Course introuvable.<br><a href="#courses">Voir les courses</a></div>' : messageErreur("Impossible de charger cette course.", "retry")}</div>`;
       return;
     }
-    state.frOnly = false; state.limit = 50; state.sub = null;
+    if (state.courseLue !== id) { state.frOnly = false; state.limit = 50; state.sub = null; }   // relue après actualisation : réglages gardés
+    state.courseLue = id;
   }
   const c = state.course;
   // contexte de saison des liens coureur : saison SPORTIVE de l'édition (année de sa date), pas le dossier d'archive (saison UCI)
@@ -3871,7 +3880,7 @@ const defileur = () => (state.vue ? state.vue.F.corps : window);
 /* Chaque vue garde son propre état (les fonctions de page lisent `state`) ; les identifiants des vues recouvertes sont mis de côté pour que
    les recherches par identifiant ne trouvent que la vue du dessus. */
 const ETAT_VUE = ["route", "ctxPage", "course", "courseArchive", "sel", "sub", "subVoulu", "limit", "frOnly", "partTous", "partOuv", "partLogo", "partMaillot",
-  "cr", "rtab", "coureurOuvert", "rpal", "ep", "etab", "epreuveOuverte", "eq", "eqtab", "equipeOuverte", "tout", "limitListe", "nav"];
+  "cr", "rtab", "coureurOuvert", "rpal", "ep", "etab", "epreuveOuverte", "eq", "eqtab", "equipeOuverte", "tout", "limitListe", "nav", "courseLue"];
 function geler(el) { el.querySelectorAll("[id]").forEach(n => { n.dataset.gele = n.id; n.removeAttribute("id"); }); }
 function degeler(el) { el.querySelectorAll("[data-gele]").forEach(n => { n.id = n.dataset.gele; delete n.dataset.gele; }); }
 const racine = v => (v.F ? v.F.el : document.getElementById("main"));
@@ -3901,7 +3910,7 @@ function dessiner(r) {
 /** Une vue qu'on retrouve et qui n'avait pas fini de se dessiner (recouverte en plein chargement) est redessinée. */
 function completer(v) {
   state.routeTok++;
-  if (!v.fini || cible().querySelector('[aria-busy="true"], .loading, .sk')) dessiner(v.r);
+  if (!v.fini || cible().querySelector('[aria-busy="true"], .loading, .sk')) { state.restaurer = v.F ? v.F.corps.scrollTop : window.scrollY; dessiner(v.r); }
   else { document.querySelectorAll(DEFILANTS).forEach(defilFondu); majMaillotsAccueil(); }
 }
 function empiler(r, k, p) {
@@ -3916,6 +3925,10 @@ function empiler(r, k, p) {
   const boutons = () => { const l = v.page.querySelector('.subtabs'); return l ? [...l.querySelectorAll(".subtab")] : []; };
   window.Commun.glisserOnglets({ zone: v.F.corps, onglets: () => boutons().map((b, i) => i), courant: () => boutons().findIndex(b => b.classList.contains("active")),
     aller: i => boutons()[i].click() });
+  const actu = document.createElement("button"); actu.type = "button"; actu.className = "cm-action fe-actu"; actu.setAttribute("aria-label", "Actualiser");
+  actu.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+  actu.addEventListener("click", () => actualiser());
+  v.F.actions.prepend(actu);
   state.pile.push(v); state.vue = v;
   if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
   document.body.classList.add("fe-ouverte");
@@ -4643,6 +4656,7 @@ document.addEventListener("click", e => {
   if (!t) return;
   if (t.tagName === "A" && t.dataset.open && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   if (t.dataset.cgo) { remplacer(t.dataset.cgo); return; }
+  if (t.dataset.action === "actualiser") { actualiser(); return; }
   if (t.dataset.action === "fav-edit") { favEdit = favEdit === t.dataset.type ? "" : t.dataset.type; majFavoris(); return; }
   if (t.dataset.action === "fav-dep") {
     const { type, id, d } = t.dataset; favoris(type).deplacer(id, +d); majFavoris();
@@ -4809,10 +4823,7 @@ async function init() {
   if (!state.saisons) { state.current = ix.season ?? null; state.saisons = { current: state.current, available: [state.current] }; }
   state.indexes[state.current] = ix;
   if (ix._fixture) document.getElementById("banner").innerHTML = '<div class="fixture-banner">DONNÉES FICTIVES DE TEST</div>';
-  const g = ix.generated_at ? new Date(ix.generated_at) : null;
-  if (g && !isNaN(g)) {
-    document.getElementById("maj").textContent = `MàJ ${jourMois(g.getDate())} ${MOIS_C[g.getMonth()]} ${p2(g.getHours())}h${p2(g.getMinutes())}`;
-  }
+  majBadge(ix);
   redirigerAncienneUrl();
   if (!ecouteurs) {
     ecouteurs = true;
@@ -4823,6 +4834,87 @@ async function init() {
   }
   routeur();
 }
+/* ================== actualisation ================== */
+function majBadge(ix) {
+  const b = document.getElementById("maj"), g = ix && ix.generated_at ? new Date(ix.generated_at) : null;
+  b.hidden = !(g && !isNaN(g));
+  if (b.hidden) return;
+  b.innerHTML = `MàJ ${esc(jourMois(g.getDate()))} ${esc(MOIS_C[g.getMonth()])}<span class="maj-h"> ${p2(g.getHours())}h${p2(g.getMinutes())}</span>`;
+  b.setAttribute("aria-label", "Actualiser les données");
+}
+/** LE seul tableau des données gardées en mémoire (dérivées des fichiers lus) : tout nouveau champ de cache doit y figurer. */
+const ACTU_CACHES = () => ({ indexes: {}, riders: null, ridersFor: null, ridersCl: undefined, ranking: undefined, clData: {}, archIdx: undefined, archErr: null, archIndexes: {},
+  pays: undefined, coursesEnt: {}, cIdx: undefined, cOrd: undefined, cNats: null, eIdx: undefined, eqIdx: undefined, entIdx: undefined, lgIdx: undefined, lgDem: false,
+  nav: null, navLoading: null, partMemo: null, eqSaison: {}, eqDem: {} });
+let actuEnCours = null;
+/** Relit les fichiers déjà lus, puis redessine. Tout est relu AVANT d'être remplacé : en panne, rien ne change à l'écran. */
+function actualiser(opts) {
+  if (!actuEnCours) actuEnCours = faireActualisation(opts || {}).finally(() => { actuEnCours = null; });
+  return actuEnCours;
+}
+async function faireActualisation({ silencieux }) {
+  const boutons = () => document.querySelectorAll(".fe-actu");
+  document.getElementById("maj").classList.add("tourne"); boutons().forEach(b => b.classList.add("cm-tourne"));
+  try {
+    const cles = [..._cacheMap.keys()].filter(k => !immuable(k));
+    for (const k of ["seasons.json"]) if (!cles.includes(k)) cles.push(k);
+    let neufs;
+    try {
+      neufs = await Promise.all(cles.map(k => lireReseau(k).then(v => [k, v], e => { if (e.status === 404) return [k, undefined]; throw e; })));
+    } catch (e) {
+      console.warn("Actualisation impossible :", e.message);
+      if (!silencieux && window.Commun && window.Commun.message) window.Commun.message("Actualisation impossible");
+      return false;
+    }
+    neufs.forEach(([k, v]) => { if (v === undefined) _cacheMap.delete(k); else _cacheMap.set(k, Promise.resolve(v)); });
+    Object.assign(state, ACTU_CACHES()); mapCoureurs = null;
+    try {
+      const S = await charger("seasons.json");
+      if (S && Array.isArray(S.available) && S.available.length) { state.saisons = S; state.current = S.available.includes(S.current) ? S.current : S.available[0]; }
+    } catch (e) { /* pas de seasons.json : saison inchangée */ }
+    try { state.index = await chargerIndex(state.current); state.indexes[state.current] = state.index; majBadge(state.index); } catch (e) { /* l'index précédent reste affiché */ }
+    redessiner();
+    return true;
+  } finally {
+    document.getElementById("maj").classList.remove("tourne"); boutons().forEach(b => b.classList.remove("cm-tourne"));
+  }
+}
+/** Redessine la vue au premier plan sans bouger ; les vues recouvertes le seront quand on les retrouvera. */
+function redessiner() {
+  // les fiches déjà assemblées (fiche courante et recouvertes) seront reconstruites depuis les fichiers relus
+  [state, ...[state.fond, ...state.pile].map(v => v.etat).filter(Boolean)].forEach(e => { e.course = e.cr = e.ep = e.eq = null; });
+  [state.fond, ...state.pile].forEach(v => { if (v !== (state.vue || state.fond)) v.fini = false; });
+  state.restaurer = state.vue ? state.vue.F.corps.scrollTop : window.scrollY;
+  dessiner(state.route);
+}
+let cacheeDepuis = 0, saisieEnAttente = false;
+const enSaisie = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
+/* Page publiée plus récente : rechargée seulement sans fiche ni saisie, au plus une fois par 10 minutes. */
+const signature = () => fetch(location.pathname, { method: "HEAD", cache: "no-cache" }).then(r => (r.ok ? r.headers.get("etag") || r.headers.get("last-modified") : null)).catch(() => null);
+let signatureDepart = null;
+async function nouvellePage() {
+  const s = await signature();
+  if (!s || !signatureDepart || s === signatureDepart || state.pile.length || enSaisie()) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("velo-rechargement") || 0) < 600000) return;
+    sessionStorage.setItem("velo-rechargement", String(Date.now()));
+  } catch (e) { return; }
+  location.reload();
+}
+function retourApresAbsence() {
+  if (enSaisie()) { saisieEnAttente = true; return; }   // pas sous les doigts : à la fin de la saisie
+  saisieEnAttente = false;
+  actualiser({ silencieux: true }).then(ok => { if (ok) nouvellePage(); });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { cacheeDepuis = Date.now(); return; }
+  if (cacheeDepuis && Date.now() - cacheeDepuis >= 600000) retourApresAbsence();
+  cacheeDepuis = 0;
+});
+document.addEventListener("focusout", () => { if (saisieEnAttente) setTimeout(() => { if (!enSaisie()) retourApresAbsence(); }, 300); });
+if (window.Commun && typeof window.Commun.tirer === "function") window.Commun.tirer({ peut: () => !state.pile.length && !!state.index, action: () => actualiser() });
+signature().then(s => { signatureDepart = s; });
+
 brancherMenu();
 init();
 </script>
