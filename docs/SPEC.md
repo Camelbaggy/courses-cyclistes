@@ -467,6 +467,21 @@ les courses de l'année civile ; la page Courses reste découpée par fichiers (
 - Mesure (archives 2019-2025 + Calendrier 2026-2027, 15 nov. 2026) : 13 180 coureurs, 2 310 équipes-saisons, 524 courses, 1 503 éditions ;
   18,9 Mo (coureurs 10,6 ; équipes 4,1 ; recherche 3,1 ; courses 1,0) ; ~8 s, ~120 Mo de mémoire.
 
+### 4.6 Calendrier par jour (`jours-<année>.json`, année CIVILE)
+
+`data/jours-<année>.json` pour les saisons du Calendrier (écrit à chaque passage), `data/archives/<année>/jours.json` pour chaque saison d'archive (fiches des dossiers
+`<année>` et `<année+1>` + `data/races` pas encore archivées ; local, sans requête). JSON compact, réécrit seulement si le contenu change ; règle : `collector.construire_jours`.
+Avant 2009 (`sources_historiques`) : hors périmètre. Rotation : `data/jours-<S>.json` est retiré avec la saison S.
+
+    {"annee": 2026, "courses": {"<id>": {n, p, f, cl, cat, e: 1 si par étapes, d, a, av: 1 si sans fiche}},
+     "jours": {"AAAA-MM-JJ": [{r, s, l, t, de, vers, km, st: "fini"|"prevu"|"annule", v: {id, n, f, eq, fr} | {n, equipe: 1, fr},
+                                fr: {id, n, rg, equipe}, lg: {id, n, f, fr}}]}}
+
+- Clé absente = donnée absente (`fr` booléen = 1). `s` / `l` seulement pour une étape numérotée d'une course par étapes (référence de `#course/<id>/<s>`).
+- Course par étapes en cours : un `{r, st: "prevu"}` par jour après la dernière étape connue jusqu'à la fin. Course à venir (index `upcoming`, sans fiche) :
+  identifiant `av-<nom>-<début>`, `av: 1` (pas de page de course), un `prevu` par jour.
+- Étape annulée : ni `v`, ni `fr`, ni `lg`. Tri d'un jour : catégorie (WT, Pro, Champ., FDJ, .1, .2), présence française, nom.
+
 ## 5. Interfaces Python (contrat entre modules)
 
 Tous les modules utilisent `netutil.py` (`fetch_text`, `fetch_json`, `post_form_json`, pause par hôte, cache
