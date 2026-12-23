@@ -30,7 +30,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-      DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+      DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://camelbaggy.github.io/courses-cyclistes/' }}
     steps:
       - uses: actions/checkout@v4
         with:
