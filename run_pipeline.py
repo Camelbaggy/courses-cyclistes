@@ -10,6 +10,7 @@ import sys
 
 import collector
 import evenements
+import fil_coureurs
 import netutil
 import publication
 
@@ -87,6 +88,11 @@ def main() -> None:
                   budget_min=a.budget_min)
     if a.no_notify:
         publication.ignorer_nouvelles(deja)
+    if not (a.only or a.today):                  # fil de la page Coureurs : jamais bloquant
+        try:
+            fil_coureurs.ecrire(collector.DATA_DIR)
+        except Exception as e:  # noqa: BLE001
+            print(f"[WARN] fil_coureurs.json non mis à jour : {e!r}")
     try:                                         # alertes de l'appli (data/evenements.json) : jamais bloquant
         evenements.ecrire(muet=a.no_notify)
     except Exception as e:
