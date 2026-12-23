@@ -984,12 +984,25 @@ details.pav .poi:first-of-type { border-top: 0; }
 .row .rlink, .hl .rlink { position: static; }
 .row .rlink::after, .hl .rlink::after { top: 0; bottom: 0; left: 0; right: 0; height: auto; transform: none; }
 .row .tlink, .hl .tlink { position: relative; z-index: 1; }
+/* un lien posé SOUS un nom (équipe, « Meilleur Français ») s'étend vers le bas seulement : il ne recouvre jamais le nom au-dessus */
+.tlink::after { top: -2px; transform: none; }
+.tbl td.tl .pal-p small .rlink { position: relative; }
+.tbl td.tl .pal-p small .rlink::after { top: -2px; bottom: auto; left: -2px; right: -2px; height: 44px; transform: none; }
 /* glissement entre onglets */
 .slide-l { animation: slide-l .22s ease-out; }
 .slide-r { animation: slide-r .22s ease-out; }
 @keyframes slide-l { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes slide-r { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .slide-l, .slide-r { animation: none; } }
+/* feuilles : mêmes marges que <main> ; les onglets collent en haut de la feuille */
+.fe-page { max-width: 1040px; margin: 0 auto; padding: var(--sp3) calc(var(--sp4) + var(--sai-r)) calc(var(--sp5) + var(--sai-b)) calc(var(--sp4) + var(--sai-l)); }
+.fe-page .subtabs.sticky { top: 0; }
+/* la feuille fait 680 px au plus : une seule colonne, comme au téléphone */
+.fe-page .rpage { display: flex; flex-direction: column; }
+.fe-page .rside { position: static; }
+.cm-corps.fe-corps { padding: 0; }
+.fe-titre { display: block; padding: 10px 0 2px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.fe-ouverte #to-top { display: none; }
 </style>
 </head>
 <body>
@@ -1176,7 +1189,7 @@ function plink(id, texte, ctx) {
 
 const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, current: null,
   // page affichée : route, jeton (une page lente qui finit après une navigation ne dessine plus), saison de contexte des liens coureur
-  route: null, routeTok: 0, prof: 0, premiere: true, focusSr: false, ctxPage: null, restaurer: null, seq: 0,
+  route: null, routeTok: 0, pile: [], vue: null, fond: {}, kAct: null, hashAct: null, prof: 0, premiere: true, focusSr: false, ctxPage: null, restaurer: null, seq: 0,
   // fiche course
   course: null, sel: null, sub: null, subVoulu: null, frOnly: false, partTous: false, partOuv: {}, limit: 50, courseArchive: null,
   // classements
@@ -1751,7 +1764,7 @@ function htmlArticle(o) {
 function navEdition(c) { return state.nav && state.nav.id === c.id ? state.nav.nav : null; }
 function renderFiche() {
   const c = state.course;
-  const body = document.getElementById("main");
+  const body = cible();
   if (!c || !state.route || state.route.nom !== "course") return;
   demanderEquipes(c);   // liens vers les articles d'équipe (une fois equipes/<année>.json chargé)
   const E = etapes(c);
@@ -2046,7 +2059,7 @@ function demanderEquipes(c) {
     const t = document.getElementById("table");
     if (t) t.innerHTML = renderTable(c, state.sel, state.sub);
     const p = document.getElementById("podium-slot"); if (p) p.innerHTML = htmlPodium(c);
-    const sh = document.querySelector("#main .stage-head"); if (sh) sh.outerHTML = htmlEnteteEtape(c, etapeCourante(c, state.sel), state.sel);
+    const sh = cible().querySelector(".stage-head"); if (sh) sh.outerHTML = htmlEnteteEtape(c, etapeCourante(c, state.sel), state.sel);
     majMaillotsAccueil();
   });
 }
@@ -2373,7 +2386,7 @@ async function chargerCourse(id) {
 }
 
 async function pageCourse(r, tok) {
-  const main = document.getElementById("main"), id = r.id, etape = r.etape;
+  const main = cible(), id = r.id, etape = r.etape;
   const ci = courseParId(id);
   titre(ci ? ci.name : "Course");
   if (!state.course || state.course.id !== id) {
@@ -2971,7 +2984,7 @@ function htmlSaison(cr) {
 const ONGLET_HTML = { apercu: htmlApercu, saison: htmlSaison, palmares: htmlPalmares, stats: htmlStats, carriere: htmlCarriere };
 
 function renderCoureur() {
-  const cr = state.cr, body = document.getElementById("main");
+  const cr = state.cr, body = cible();
   if (!cr || !state.route || state.route.nom !== "coureur") return;
   const h = identite(cr);
   titre(h.name || "Coureur");
@@ -3005,7 +3018,7 @@ function choisirOngletCoureur(k) {
   const tabs = document.getElementById("rtabs"), rc = document.getElementById("rcontent");
   if (tabs && rc) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = rc.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 
@@ -3029,7 +3042,7 @@ const DEFILANTS = ".subtabs, .chips, .secnav";
 function majFondus() { document.querySelectorAll(DEFILANTS).forEach(defilFondu); }
 document.addEventListener("scroll", e => { const t = e.target; if (t && t.matches && t.matches(DEFILANTS)) defilFondu(t); }, { capture: true, passive: true });
 window.addEventListener("resize", majFondus);
-new MutationObserver(() => requestAnimationFrame(majFondus)).observe(document.getElementById("main"), { childList: true, subtree: true });
+new MutationObserver(() => requestAnimationFrame(majFondus)).observe(document.body, { childList: true, subtree: true });
 
 /** Contexte de saison d'un lien coureur : « a2023 » (archive) / « c2027 » (Calendrier) ; défaut : saison en cours. */
 function contexteDe(s) {
@@ -3037,7 +3050,7 @@ function contexteDe(s) {
   return m ? { archive: m[1] === "a", saison: +m[2] } : { archive: false, saison: state.current };
 }
 async function pageCoureur(r, tok) {
-  const main = document.getElementById("main"), id = r.id;
+  const main = cible(), id = r.id;
   state.ctxPage = null;
   if (/^wd-Q\d+$/.test(id)) { await pageCoureurHistorique(r, tok); return; }
   if (state.coureurOuvert !== id) { state.rtab = state.rtabs[id] || "apercu"; state.rpal = { cat: "all", vic: false }; }
@@ -3064,7 +3077,7 @@ async function pageCoureur(r, tok) {
 }
 /** Coureur historique `wd-Q…` (palmarès Wikidata d'avant nos données) : fiche légère entites/coureurs_historiques/<NN>.json ; sinon page vide. */
 async function pageCoureurHistorique(r, tok) {
-  const main = document.getElementById("main"), id = r.id;
+  const main = cible(), id = r.id;
   titre("Coureur historique");
   main.innerHTML = `<article class="art">${squeletteCoureur()}</article>`;
   let f = null;
@@ -3241,7 +3254,7 @@ function htmlHistoriqueEpreuve(ep) {
 }
 const ONGLET_EPREUVE = { palmares: htmlPalmaresEpreuve, records: htmlRecordsEpreuve, historique: htmlHistoriqueEpreuve };
 function renderEpreuve() {
-  const ep = state.ep, body = document.getElementById("main");
+  const ep = state.ep, body = cible();
   if (!ep || !state.route || state.route.nom !== "epreuve") return;
   if (!ep.C) {
     titre("Épreuve");
@@ -3273,11 +3286,11 @@ function choisirOngletEpreuve(k) {
   const tabs = document.getElementById("etabs"), ec = document.getElementById("econtent");
   if (tabs && ec) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = ec.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 async function pageEpreuve(r, tok) {
-  const main = document.getElementById("main"), cle = r.cle;
+  const main = cible(), cle = r.cle;
   state.ctxPage = null;
   titre("Épreuve");
   if (state.epreuveOuverte !== cle) state.etab = state.etabs[cle] || "palmares";
@@ -3530,7 +3543,7 @@ function navboxEquipe(eq) {
   return rows.length ? htmlNavbox(eq.nom, rows.join(""), false) : "";
 }
 function renderEquipe() {
-  const eq = state.eq, body = document.getElementById("main"), r = state.route;
+  const eq = state.eq, body = cible(), r = state.route;
   if (!eq || !r || r.nom !== "equipe") return;
   if (eq.vide) {
     titre("Équipe");
@@ -3564,11 +3577,11 @@ function choisirOngletEquipe(k) {
   const tabs = document.getElementById("qtabs"), qc = document.getElementById("qcontent");
   if (tabs && qc) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = qc.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 async function pageArticleEquipe(r, tok) {
-  const main = document.getElementById("main"), cle = r.qid || r.id;
+  const main = cible(), cle = r.qid || r.id;
   state.ctxPage = null;
   titre("Équipe");
   if (state.equipeOuverte !== cle) state.eqtab = state.eqtabs[cle] || "effectif";
@@ -3754,7 +3767,10 @@ function parseRoute() {
     default: return { nom: "introuvable", famille: "" };
   }
 }
-function titre(t) { document.title = t ? `${t} · Cyclisme` : "Cyclisme"; }
+function titre(t) {
+  document.title = t ? `${t} · Cyclisme` : "Cyclisme";
+  const v = state.vue; if (v) { v.titre.textContent = t || ""; v.F.el.setAttribute("aria-label", t || "Fiche"); }
+}
 function majMenu(f) {
   document.querySelectorAll("[data-nav]").forEach(a => { const on = a.dataset.nav === f; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -3783,33 +3799,143 @@ const scrollMemo = new Map();
 function nouvelleCle() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 /** Fin du dessin d'une page : retour arrière / avance = position de défilement mémorisée. */
 function finPage(tok) {
-  if (tok === state.routeTok && state.restaurer != null) { window.scrollTo(0, state.restaurer); state.restaurer = null; }
+  if (tok !== state.routeTok) return;
+  (state.vue || state.fond).fini = true;
+  if (state.restaurer != null) { defileur().scrollTo(0, state.restaurer); state.restaurer = null; }
 }
 const PAGES = { accueil: pageAccueil, courses: pageCourses, epreuve: pageEpreuve, course: pageCourse, equipes: pageEquipes, coureurs: pageCoureurs,
   coureur: pageCoureur, equipe: pageArticleEquipe, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
-function routeur(opts) {
+
+/* ================== feuilles (socle commun) ================== */
+/* Comme au football : les fiches (course, épreuve, coureur, équipe) s'ouvrent en feuilles empilables par-dessus la page de fond. Une feuille = une entrée
+   d'historique ; le retour arrière ferme celle du dessus, la fermer revient à l'adresse d'avant. Sans le socle : les fiches restent des pages. */
+const FICHES = ["course", "epreuve", "coureur", "equipe"];
+/* feuille() rend null sans la feuille de style du socle : la page garde alors l'affichage en pages */
+const avecFeuilles = () => !!(window.Commun && typeof window.Commun.feuille === "function" && getComputedStyle(document.documentElement).getPropertyValue("--cm-composants").trim());
+/** Où dessine la page courante et ce qui défile : la feuille du dessus, sinon la page de fond. */
+const cible = () => (state.vue ? state.vue.page : document.getElementById("main"));
+const defileur = () => (state.vue ? state.vue.F.corps : window);
+/* Chaque vue garde son propre état (les fonctions de page lisent `state`) ; les identifiants des vues recouvertes sont mis de côté pour que
+   les recherches par identifiant ne trouvent que la vue du dessus. */
+const ETAT_VUE = ["route", "ctxPage", "course", "courseArchive", "sel", "sub", "subVoulu", "limit", "frOnly", "partTous", "partOuv", "partLogo", "partMaillot",
+  "cr", "rtab", "coureurOuvert", "rpal", "ep", "etab", "epreuveOuverte", "eq", "eqtab", "equipeOuverte", "tout", "limitListe", "nav"];
+function geler(el) { el.querySelectorAll("[id]").forEach(n => { n.dataset.gele = n.id; n.removeAttribute("id"); }); }
+function degeler(el) { el.querySelectorAll("[data-gele]").forEach(n => { n.id = n.dataset.gele; delete n.dataset.gele; }); }
+const racine = v => (v.F ? v.F.el : document.getElementById("main"));
+function mettreDeCote(v) {
+  v.etat = {}; ETAT_VUE.forEach(k => { v.etat[k] = state[k]; });
+  v.titreDoc = document.title;
+  geler(racine(v));
+}
+function reprendre(v) {
+  Object.assign(state, v.etat || {});
+  degeler(racine(v));
+  if (v.titreDoc) document.title = v.titreDoc;
+}
+/** Dessine la route `r` dans la vue du dessus (ou le fond). */
+function dessiner(r) {
   _debTimers.forEach(clearTimeout); _debTimers.clear();
   (state.aRetenter || []).splice(0).forEach(oubli => oubli());
-  const r = parseRoute();
   state.route = r;
-  const tok = ++state.routeTok;
-  if (!(opts && opts.garder)) {
-    const k = history.state && history.state.k;
-    if (k != null) state.restaurer = scrollMemo.has(k) ? scrollMemo.get(k) : null;   // retour / avance : on revient où on était
-    else {   // nouvelle page : en haut ; p = profondeur dans l'historique de cette visite (0 = première page chargée)
-      state.restaurer = null; window.scrollTo(0, 0);
-      history.replaceState({ k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 }, "", location.href);
-    }
-    state.premiere = false;
-    state.prof = (history.state && history.state.p) || 0;
-  }
-  majMenu(r.famille);
-  majNavigation(r);
+  const vue = state.vue || state.fond, tok = ++state.routeTok;
+  vue.r = r; vue.hash = location.hash; vue.fini = false;
+  if (!state.vue) { majMenu(r.famille); majNavigation(r); }
   Promise.resolve().then(() => PAGES[r.nom](r, tok)).catch(err => {
     console.error("Page en erreur :", err);
-    if (tok === state.routeTok) document.getElementById("main").innerHTML = `<div class="pg">${messageErreur(`Impossible d'afficher cette page.`, "retry")}</div>`;
+    if (tok === state.routeTok) cible().innerHTML = `<div class="pg">${messageErreur(`Impossible d'afficher cette page.`, "retry")}</div>`;
   });
 }
+/** Une vue qu'on retrouve et qui n'avait pas fini de se dessiner (recouverte en plein chargement) est redessinée. */
+function completer(v) {
+  state.routeTok++;
+  if (!v.fini || cible().querySelector('[aria-busy="true"], .loading, .sk')) dessiner(v.r);
+  else { document.querySelectorAll(DEFILANTS).forEach(defilFondu); majMaillotsAccueil(); }
+}
+function empiler(r, k, p) {
+  const dessous = state.vue || state.fond;
+  if (!state.vue) state.fond.y = window.scrollY;
+  mettreDeCote(dessous);
+  const v = { r, k, p };
+  v.F = window.Commun.feuille({ cle: `${r.nom}-${k}`, sport: "velo", etiquette: "Fiche", historique: false, surFermer: () => fermetureDemandee(v) });
+  v.titre = document.createElement("span"); v.titre.className = "fe-titre"; v.F.entete.appendChild(v.titre);
+  v.page = document.createElement("div"); v.page.className = "fe-page"; v.F.corps.classList.add("fe-corps"); v.F.corps.appendChild(v.page);
+  // glisser latéralement = onglet voisin (mêmes seuils que le football, ignoré sur les bandes et tableaux défilants)
+  const boutons = () => { const l = v.page.querySelector('.subtabs'); return l ? [...l.querySelectorAll(".subtab")] : []; };
+  window.Commun.glisserOnglets({ zone: v.F.corps, onglets: () => boutons().map((b, i) => i), courant: () => boutons().findIndex(b => b.classList.contains("active")),
+    aller: i => boutons()[i].click() });
+  state.pile.push(v); state.vue = v;
+  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
+  document.body.classList.add("fe-ouverte");
+  v.F.ouvrir();
+  dessiner(r);
+}
+/** Retire les feuilles au-dessus des `n` premières (sans toucher à l'historique) et reprend la vue découverte. */
+function depiler(n) {
+  if (state.pile.length <= n) return;
+  while (state.pile.length > n) { const v = state.pile.pop(); v.ferme = true; v.F.fermer(); }
+  state.vue = state.pile[n - 1] || null;
+  if (state.vue) { reprendre(state.vue); completer(state.vue); return; }
+  document.body.classList.remove("fe-ouverte");
+  if (state.fond.hash == null) return;   // ouverture directe : le fond reste à dessiner (par l'appelant)
+  reprendre(state.fond);
+  majMenu(state.fond.r.famille); majNavigation(state.fond.r);
+  window.scrollTo(0, state.fond.y || 0);
+  completer(state.fond);
+}
+/** Fermeture demandée par la feuille (✕, glissement, voile, Échap) : retour à l'adresse d'avant. */
+function fermetureDemandee(v) { if (!v.ferme) history.back(); }
+/** Fiche ouverte directement (lien reçu) : la page de fond est d'abord glissée dessous dans l'historique, pour que « retour » y mène au lieu de
+    quitter. Chrome peut ignorer une entrée ajoutée sans geste tant que rien n'a été touché ; au premier toucher elle redevient active. */
+function glisserFond(r) {
+  const adresse = location.href;
+  history.replaceState({ k: nouvelleCle(), p: 0 }, "", pageParente(r));
+  state.fond.k = history.state.k;
+  dessiner(parseRoute());
+  history.pushState({ k: nouvelleCle(), p: 1 }, "", adresse);
+}
+/** Changement d'adresse (ou rechargement de la vue courante avec `garder`). */
+function routeur(opts) {
+  const r = parseRoute();
+  if (opts && opts.garder) {
+    if (state.vue && !FICHES.includes(r.nom)) depiler(0);
+    state.hashAct = location.hash;
+    dessiner(r);
+    return;
+  }
+  if (avecFeuilles() && state.premiere && FICHES.includes(r.nom) && !(history.state && history.state.p)) {
+    state.premiere = false;
+    glisserFond(r);
+  }
+  let st = history.state;
+  const nouvelle = !st || st.k == null;
+  if (!nouvelle && st.k === state.kAct && location.hash === state.hashAct) return;   // popstate puis hashchange : une seule fois
+  if (nouvelle) {   // p = profondeur dans l'historique de cette visite (0 = première page chargée)
+    st = { k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 };
+    history.replaceState(st, "", location.href);
+  }
+  const avant = state.prof;
+  state.premiere = false; state.prof = st.p || 0; state.kAct = st.k; state.hashAct = location.hash;
+  if (avecFeuilles()) {
+    const i = state.pile.findIndex(v => v.k === st.k);
+    if (i >= 0) { depiler(i + 1); return; }
+    if (state.fond.k === st.k && state.fond.hash === location.hash) { depiler(0); return; }
+    if (FICHES.includes(r.nom)) {
+      if (!nouvelle && state.prof < avant) depiler(0);   // retour vers une fiche qui n'est plus empilée
+      empiler(r, st.k, state.prof);
+      return;
+    }
+  }
+  if (state.vue) { while (state.pile.length) { const v = state.pile.pop(); v.ferme = true; v.F.fermer(); } state.vue = null; document.body.classList.remove("fe-ouverte"); if (state.fond.etat) reprendre(state.fond); }
+  state.restaurer = !nouvelle && scrollMemo.has(st.k) ? scrollMemo.get(st.k) : null;
+  if (nouvelle) window.scrollTo(0, 0);
+  state.fond.k = st.k;
+  dessiner(r);
+}
+/** Lien reçu de l'extérieur (notification de l'application), à chaud : ouvre l'adresse sans recharger. */
+window.ouvrirLien = url => {
+  const h = new URL(url, location.href).hash || "#/";
+  if (h !== location.hash) go(h);
+};
 async function pageIntrouvable(r, tok) {
   titre("Page introuvable");
   document.getElementById("main").innerHTML = `<div class="pg"><div class="vide">Cette page n'existe pas.<br><a href="#/">Retour à l'accueil</a></div></div>`;
@@ -3875,13 +4001,13 @@ function slotMaillot(equipe, date) {
 }
 function majMaillotsAccueil() {
   if (!state.route || !["accueil", "course", "courses", "coureur", "equipes"].includes(state.route.nom)) return;
-  document.querySelectorAll("#main .eqw[data-eqw]").forEach(sl => {
+  cible().querySelectorAll(".eqw[data-eqw]").forEach(sl => {
     const y = +sl.dataset.y;
     if (!y) return;
     demanderEquipesAn(y, majMaillotsAccueil);
     if (!sl.firstElementChild && equipeDeLibelle(sl.dataset.eqw, y)) sl.innerHTML = lienEquipe(sl.dataset.eqw, y, "rlink");
   });
-  document.querySelectorAll("#main .mjs[data-eq]").forEach(sl => {
+  cible().querySelectorAll(".mjs[data-eq]").forEach(sl => {
     const y = +sl.dataset.y;
     demanderEquipesAn(y, majMaillotsAccueil);
     const m = maillotDeLibelle(sl.dataset.eq, y);
@@ -4485,7 +4611,7 @@ document.addEventListener("click", e => {
   else if (a === "tout") {
     const k = t.dataset.grp; state.tout[k] = !state.tout[k];
     if (k === "uci") majContenuCoureur();
-    else { document.querySelector("#main .fr-vue").innerHTML = renderFrancais(); }
+    else { cible().querySelector(".fr-vue").innerHTML = renderFrancais(); }
   }
   else if (a === "retry") { routeur({ garder: true }); }
   else if (a === "back") { retour(); }
@@ -4571,7 +4697,7 @@ btnHaut.addEventListener("click", () => {
   const reduit = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: reduit ? "auto" : "smooth" });
 });
-window.addEventListener("scroll", () => { const k = history.state && history.state.k; if (k != null) scrollMemo.set(k, window.scrollY); }, { passive: true });
+window.addEventListener("scroll", () => { const k = history.state && history.state.k; if (k != null && !state.vue) scrollMemo.set(k, window.scrollY); }, { passive: true });
 
 /* ================== démarrage ================== */
 async function chargerAvecRepli(chemin, repli) {
@@ -4627,6 +4753,7 @@ async function init() {
     ecouteurs = true;
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     window.addEventListener("hashchange", () => routeur());
+    window.addEventListener("popstate", () => routeur());
   }
   routeur();
 }
