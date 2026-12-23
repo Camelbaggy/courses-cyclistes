@@ -52,6 +52,7 @@ import netutil
 import pays
 import riders
 import selection
+import transferts_cq
 import sources_historiques
 import uci
 import wikidata
@@ -607,6 +608,7 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
     fus = collector.fusions_valides(ar, fusions)      # fusions « même saison » explicitement autorisées
     now = now or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     sources, inconnues = lister_sources(archives_dir, data_dir)
+    niveaux_cq = transferts_cq.index_niveaux()         # niveau d'une équipe PAR SAISON (CQ Ranking) ; inconnu = absent
     annees = sorted(sources)
 
     COUR: Dict[str, Dict[str, Any]] = {}
@@ -706,6 +708,9 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
             elif codes_saison.get(slug):
                 anomalies["code_uci_multiple"].append(f"{an} {nom} {sorted(codes_saison[slug])}")
                 fiche["codes_uci"] = sorted(codes_saison[slug])        # plusieurs codes la même saison (changement de nom en cours d'année…)
+            niv = None if nat else transferts_cq.niveau_equipe(niveaux_cq, an, e["libelles"])
+            if niv:
+                fiche["niveau"] = niv
             lig = (WD["equipes"].get(tid) or {}).get("qid")
             if lig:
                 fiche["lignee"] = lig
@@ -736,7 +741,7 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
                     ent["f"] = code_flag
             ent_idx = _sans_vide({"id": tid, "name": nom, "season": an, "wins": fiche["totaux"]["wins"],
                                   "riders": fiche["totaux"]["riders"], "nationale": True if nat else None,
-                                  "pays": nat, "lignee": lig})
+                                  "pays": nat, "lignee": lig, "niveau": niv})
             EQ_INDEX.append(ent_idx)
             EQ_INDEX_BY_ID[tid] = ent_idx
         equipes = dict(sorted(equipes.items()))
