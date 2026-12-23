@@ -831,6 +831,29 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await ctx.close();
   }
 
+  /* ---------- pont de l'appli Android (faux Capacitor) : réglages recopiés, lien en attente, liens du foot ; rien hors de l'appli ---------- */
+  if (!conf.reel && conf.socle) {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    await ctx.addInitScript(() => {
+      window.appels = [];
+      window.Capacitor = { isNativePlatform: () => true, Plugins: {
+        Reglages: { enregistrer: a => { window.appels.push(a); return Promise.resolve(); } },
+        Notifs: { lienEnAttente: () => { const u = sessionStorage.lienTest; delete sessionStorage.lienTest; return Promise.resolve({ lien: u || null }); } } } };
+    });
+    await visite(page, '#/classements');
+    await page.evaluate(() => { localStorage.setItem('velo-favoris-coureurs', '[]'); localStorage.removeItem('velo-favoris-coureurs'); });
+    const a = await page.evaluate(() => window.appels.filter(x => x.cle === 'velo-favoris-coureurs').map(x => x.valeur));
+    ok('appli : favori recopié vers Reglages', a.length === 2 && a[0] === '[]' && a[1] === null, a);
+    await page.evaluate(() => sessionStorage.setItem('lienTest', 'https://camelbaggy.github.io/coupes-europe/?velo=course/uci-1234/7'));
+    await page.reload(); await page.waitForTimeout(1200);
+    ok('appli : lien en attente ouvert sur la course', page.url().includes('#course/uci-1234/7'), page.url());
+    await page.evaluate(() => window.ouvrirLien('https://camelbaggy.github.io/coupes-europe/?c=ucl'));
+    const local = new URL('/coupes-europe/?c=ucl', page.url()).href;
+    await page.evaluate(u => window.ouvrirLien(u), local); await page.waitForURL(u => u.pathname === '/coupes-europe/', { timeout: 5000 }).catch(() => {});
+    ok('appli : un lien du foot s\'ouvre sur la page du foot', new URL(page.url()).pathname === '/coupes-europe/', page.url());
+    await ctx.close();
+  }
+
   /* ---------- aucun tableau plus large que son cadre, à 360 et 390 px, sur toutes les pages ---------- */
   {
     const EPT = '#epreuve/' + encodeURIComponent(conf.epreuve), C = '#coureur/' + conf.coureur;

@@ -1202,10 +1202,20 @@ async function charger(chemin) {
 function chargerArchive(chemin) { return charger(`archives/${chemin}`); }
 
 /** Nom de coureur cliquable (ouvre l'article du coureur) ; sans identifiant : texte simple. */
+/** Nom tel qu'on l'AFFICHE : scories des sources retirées, données, clés d'édition et identifiants inchangés. Seuls les cas sûrs : un ou deux astérisques
+ *  (« Fabio * Taborre »), texte mal décodé « Ã‰ », apostrophe échappée « \\' » ; `course` : numéro d'édition en tête (« 100^ », « 17ème », « 56. »).
+ *  « *** », « ?? » et le reste ne sont pas interprétés. Jumeau de `netutil.nom_affiche` (résumés). */
+function nomAffiche(nom, course) {
+  if (nom == null) return nom;
+  let t = String(nom).replace(/Ã‰/g, "É").replace(/\\'/g, "'").replace(/(?<!\*)[ \t]*\*{1,2}(?!\*)/g, "");
+  if (course) { const av = t; t = t.replace(/^\d{1,3}\s*(?:\^|°|º|ème(?=\s)|e(?=\s)|th(?=\s)|st(?=\s)|nd(?=\s)|rd(?=\s)|\.(?=\s))\s*(?=(?!(?:Mai|Maio|Maggio|Mayo|May)\b)[A-ZÉ]|tour\s)/u, ""); if (t !== av) t = t.charAt(0).toUpperCase() + t.slice(1); }
+  return t.trim();
+}
+const nomC = nom => nomAffiche(nom, true);
 function plink(id, texte, ctx) {
   // ctx (optionnel) : saison dont la fiche doit être lue, « a2023 » (archive) ou « c2027 » (Calendrier) ; défaut : saison de la page affichée
   const c = ctx || state.ctxPage;
-  return id ? `<a class="rlink" href="${esc(hrefCoureur(id, c))}" data-rider="${esc(id)}"${c ? ` data-rctx="${esc(c)}"` : ""}>${esc(texte)}</a>` : esc(texte);
+  return id ? `<a class="rlink" href="${esc(hrefCoureur(id, c))}" data-rider="${esc(id)}"${c ? ` data-rctx="${esc(c)}"` : ""}>${esc(nomAffiche(texte))}</a>` : esc(nomAffiche(texte));
 }
 
 const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, current: null,
@@ -1255,7 +1265,7 @@ function ligneCoureur(ref, label, extra, y) {
   if (!ref) return "";
   return `<div class="winner-line"><span class="pill-label">${esc(label)}</span>${drapeauDe(ref)}
     <div class="who"><div class="nm">${nomDe(ref, y)}</div>
-    <div class="small muted">${esc(ref.team || "")}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
+    <div class="small muted">${esc(nomAffiche(ref.team || ""))}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
 }
 function messageErreur(msg, action) {
   return `<div class="errbox"><div>${esc(msg)}</div>${action ? `<button data-action="${esc(action)}">Réessayer</button>` : ""}</div>`;
@@ -1286,8 +1296,8 @@ function listeCourses(tout, ouvrirTout) {
 function carteCourse(r) {
   const cs = catStyle(r.category);
   const nomHtml = r._futur
-    ? `<span class="race-name">${esc(r.name)}</span>`
-    : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(r.name)}</a>`;
+    ? `<span class="race-name">${esc(nomC(r.name))}</span>`
+    : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(nomC(r.name))}</a>`;
   const v = r.winner || r.leader, an = (pd(r.end_date || r.start_date) || {}).y;
   const inner = `<div class="cal-date">${esc(plage(r.start_date, r.end_date))}</div>
       <div class="cal-main"><div class="card-head" style="margin:0">${flag(r.flag, r.country)}${nomHtml}</div>
@@ -1318,7 +1328,7 @@ function renderFdj() {
   const manches = (f.races || []).map(m => {
     const dispo = m.race_id && courseParId(m.race_id);
     const cs = catStyle("FDJ");
-    const inner = `<div class="cal-date">${esc(dateCourte(m.date))}</div><div class="cal-main"><span class="race-name">${esc(m.name)}</span></div>`;
+    const inner = `<div class="cal-date">${esc(dateCourte(m.date))}</div><div class="cal-main"><span class="race-name">${esc(nomC(m.name))}</span></div>`;
     return dispo
       ? `<a class="card click cal-item" style="${cs};margin-bottom:6px;text-decoration:none;color:inherit" href="${esc(hrefCourse(m.race_id, ""))}" data-open="${esc(m.race_id)}" data-stage="">${inner}</a>`
       : `<div class="card cal-item ${m.date > (state.index.generated_at || "").slice(0, 10) ? "future" : ""}" style="${cs};margin-bottom:6px">${inner}</div>`;
@@ -1357,7 +1367,7 @@ function ligneUci(r, ids) {
   const lien = r.rider_id && (!ids || (typeof ids === "function" ? ids(r.rider_id) : ids[r.rider_id]));
   return `<div class="row uc ${r.nationality === "FRA" ? "fr" : ""}">
     <div class="rk">${esc(r.rank)}${mv}</div>${drapeauIso3(r.nationality)}
-    <div class="mid"><div class="nm">${lien ? plink(r.rider_id, nom) : esc(nom)}</div><div class="tm">${esc(r.team || "")}</div></div>
+    <div class="mid"><div class="nm">${lien ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}</div><div class="tm">${esc(nomAffiche(r.team || ""))}</div></div>
     <div class="val">${esc(num(r.points))}<small>pts</small></div></div>`;
 }
 /** Casse d'affichage d'un nom écrit en capitales (FDJ United Series) : « Jon BARRENETXEA GOLZARRI » -> « Jon Barrenetxea Golzarri », « Van der », « McNulty », « O'Connor ».
@@ -1377,7 +1387,7 @@ function ligneUciTr(r, ids) {
   const nom = r.name || r.rider || "";
   const lien = r.rider_id && (!ids || (typeof ids === "function" ? ids(r.rider_id) : ids[r.rider_id]));
   const dot = r.rank >= 1 && r.rank <= 3 ? `<i class="dot r${r.rank}" aria-hidden="true"></i>` : "";
-  const who = `${r.nationality === undefined ? "" : drapeauIso3(r.nationality)}${lien ? plink(r.rider_id, nom) : esc(nom)}${r.team ? `<div class="sub-rider">${esc(r.team)}</div>` : ""}`;
+  const who = `${r.nationality === undefined ? "" : drapeauIso3(r.nationality)}${lien ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}${r.team ? `<div class="sub-rider">${esc(nomAffiche(r.team))}</div>` : ""}`;
   return `<tr${r.nationality === "FRA" ? ' class="tr-fr"' : ""}><td>${dot}${esc(r.rank)}${mv}</td><td class="tl">${who}</td><td><b>${esc(num(r.points))}</b></td></tr>`;
 }
 function filtrerUci(rows) {
@@ -1464,14 +1474,14 @@ function blocVictoiresFr(ix) {
     const st = refLibelle(w.label, w.stage_number);
     return `<div class="wins-row lk"><span class="d">${esc(dateCourte(w.date))}</span>
       <span class="l"><a class="stretch" href="${esc(hrefCourse(w.race_id, st))}" data-open="${esc(w.race_id)}" data-stage="${esc(st)}">${flag("fr", "France")} <b>${esc(w.rider)}</b></a>
-        <small>${esc(w.race_name)}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span></div>`;
+        <small>${esc(nomC(w.race_name))}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span></div>`;
   }).join("");
   return `<details class="card table-card"${W.length <= 8 ? " open" : ""}><summary class="group-title" style="cursor:pointer">Victoires françaises · ${W.length}</summary>${lignes}</details>`;
 }
 /* ---- coureurs français (vue de la page Coureurs) ---- */
 function nomCourseAnnee(x, D) {
   const c = (D.races || {})[x.race_id] || {}, ci = courseParId(x.race_id);
-  const nom = c.name || (ci && ci.name) || x.race_id;
+  const nom = nomC(c.name || (ci && ci.name) || x.race_id);
   const an = (pd(x.date) || {}).y;
   const lab = x.label && x.label !== "Course" ? ` · ${x.label}` : "";
   return `${nom}${an ? " " + an : ""}${lab}`;
@@ -1607,11 +1617,16 @@ function renderParcours(st) {
     ${!cols && !pav && r.profile !== "clm" ? '<div class="small muted">Aucun col ni secteur pavé renseigné.</div>' : ""}</div>`;
 }
 
+/** Résumé : les mêmes noms nettoyés que le reste de la page (le nom brut de la course ouverte y est remplacé). */
+function texteAffiche(t) {
+  const n = state.course && state.course.name;
+  return nomAffiche(n ? String(t).split(n).join(nomC(n)) : t);
+}
 function renderResume(st) {
   if (!st) return "";
   if (!st.ai_summary) return `<div class="card"><h2 class="h-sec">Résumé</h2><div class="small muted">Résumé non disponible pour cette étape.</div></div>`;
   return `<div class="card"><h2 class="h-sec">Résumé</h2>
-    <div style="font-size:.92rem;line-height:1.55">${esc(st.ai_summary)}</div></div>`;
+    <div style="font-size:.92rem;line-height:1.55">${esc(texteAffiche(st.ai_summary))}</div></div>`;
 }
 
 function renderFrancaisEnVue(st) {
@@ -1685,7 +1700,7 @@ function ligneHTML(r, cle, c, mvt) {
   let rk = r.rank != null ? String(r.rank) : "–";
   if (mvt != null && mvt !== 0) rk += `<small class="${mvt > 0 ? "up" : "down"}">${mvt > 0 ? "▲" : "▼"}${Math.abs(mvt)}</small>`;
   return `<div class="row ${fr ? "fr" : ""}"><div class="rk${r.status ? "" : rangClasse(r.rank)}">${rk}</div>${ref ? flag(ref.flag, ref.nationality) : "<span></span>"}
-    <div class="mid"><div class="nm">${ref ? plink(r.rider_id, nom) : esc(nom)}</div><div class="tm">${ref && ref.team ? lienEquipe(ref.team, saisonCourse(c)) : ""}</div></div>
+    <div class="mid"><div class="nm">${ref ? plink(r.rider_id, nom) : esc(nomAffiche(nom))}</div><div class="tm">${ref && ref.team ? lienEquipe(ref.team, saisonCourse(c)) : ""}</div></div>
     <div class="val ${cls2}">${esc(val)}${sous ? `<small>${esc(sous)}</small>` : ""}</div></div>`;
 }
 
@@ -1814,7 +1829,7 @@ function renderFiche() {
   const tabs = onglets(c, sel);
   if (!tabs.find(t => t.cle === state.sub)) state.sub = (tabs[0] || {}).cle || null;
   const entete = htmlEnteteEtape(c, stage, sel);
-  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: c.name, f: c.flag || "" });
+  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: nomC(c.name), f: c.flag || "" });
   const tp = c.race_type === "stage_race" ? `<span class="badge ${c.status === "in_progress" ? "live" : ""}">${c.status === "in_progress" ? "en cours" : "terminée"}</span>` : "";
   const subtabs = tabs.length ? htmlOngletsCourse(c, tabs, state.sub) : "";
   const nPart = state.sub === "participants" ? participantsCourse(c).filter(x => !state.frOnly || (x.ref && x.ref.is_french)).length : 0;
@@ -1830,7 +1845,7 @@ function renderFiche() {
     c.race_type ? ["Type", TYPES_EPREUVE[c.race_type] || ""] : null,
     c.race_type === "stage_race" && !prog && c.stages_done ? ["Étapes", `${c.stages_done}${c.stages_total ? "/" + c.stages_total : ""}`] : null,
   ].filter(x => x && x[1]);
-  const head = poserTete({ cls: "id-course", media: flag(c.flag, c.country), titre: c.name, sur: "Course", cat: catStyle(c.category),
+  const head = poserTete({ cls: "id-course", media: flag(c.flag, c.country), titre: nomC(c.name), sur: "Course", cat: catStyle(c.category),
     sub: `<span>${esc([nomPays(c.country), dates.trim()].filter(Boolean).join(" · "))}</span>${catBadge(c.category, c.uci_class)}${tp}`, ligne: prog });
   const infobox = htmlInfobox({
     faits,
@@ -1848,7 +1863,7 @@ function renderFiche() {
       : '<div class="card"><div class="empty">Classement non publié</div></div>'}
   </div>`;
   body.innerHTML = htmlArticle({ cls: "art-ed", head, infobox, main, navbox: "" });
-  document.title = `${c.name}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
+  document.title = `${nomC(c.name)}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
   majNavEdition(c);
   const ch = document.querySelector("#stage-chips .active");   // puce active visible : on ne fait défiler que le conteneur, jamais la page
   if (ch) { const box = document.getElementById("stage-chips"); box.scrollLeft = ch.offsetLeft - box.clientWidth / 2 + ch.clientWidth / 2; }
@@ -2102,7 +2117,7 @@ function equipeDeLibelle(libelle, saison) {
 /** Nom d'équipe cliquable (article d'équipe) quand l'équipe-saison existe ; sinon texte simple. */
 function lienEquipe(libelle, saison, cl) {
   const q = equipeDeLibelle(libelle, saison);
-  return q ? `<a class="tlink${cl ? " " + cl : ""}" href="${esc(hrefEquipeSaison(q.id, saison, q.e.lignee))}">${esc(nomEquipeAff(libelle, q.e))}</a>` : esc(libelle);
+  return q ? `<a class="tlink${cl ? " " + cl : ""}" href="${esc(hrefEquipeSaison(q.id, saison, q.e.lignee))}">${esc(nomEquipeAff(libelle, q.e))}</a>` : esc(nomAffiche(libelle));
 }
 function selectionNationale(c, libelle) {
   const E = state.eqSaison[saisonCourse(c)];
@@ -2419,7 +2434,7 @@ async function chargerCourse(id) {
 async function pageCourse(r, tok) {
   const main = cible(), id = r.id, etape = r.etape;
   const ci = courseParId(id);
-  titre(ci ? ci.name : "Course");
+  titre(ci ? nomC(ci.name) : "Course");
   if (!state.course || state.course.id !== id) {
     state.course = null;
     main.innerHTML = `<article class="art"><div class="loading">Chargement de la fiche…</div></article>`;
@@ -2510,7 +2525,7 @@ async function chargerPays() {
   return state.pays;
 }
 /** Nom affiché d'une équipe-saison : une sélection nationale porte le nom français de son pays (libellé UCI en anglais). */
-function nomEquipeAff(nom, e) { const p = e && e.nationale && e.pays && state.pays && state.pays[e.pays]; return (p && p.nom) || nom; }
+function nomEquipeAff(nom, e) { const p = e && e.nationale && e.pays && state.pays && state.pays[e.pays]; return (p && p.nom) || nomAffiche(nom); }
 /** Nom anglais d'un pays (libellé des sélections chez l'UCI), d'après le code ISO3 ; "" si inconnu. */
 function nomPaysAnglais(iso3) { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(ISO3[iso3].toUpperCase()); } catch (e) { return ""; } }
 function nomPays(iso) { const p = state.pays && state.pays[iso]; const h = DRAPEAUX_HIST[String(iso || "").toLowerCase()]; return (p && p.nom) || (h && h.nom) || iso || ""; }
@@ -2523,11 +2538,11 @@ function nomCourse(cle, saison) {
   const C = cle && (state.coursesEnt[lettreId(cle)] || {})[cle];
   if (!C || !C.noms) return null;
   let premier = null;
-  for (const [nom, ys] of Object.entries(C.noms)) { if ((ys || []).includes(saison)) return nom; if (!premier) premier = nom; }
-  return premier;
+  for (const [nom, ys] of Object.entries(C.noms)) { if ((ys || []).includes(saison)) return nomC(nom); if (!premier) premier = nom; }
+  return nomC(premier);
 }
 function nomCoursePalmares(x) {
-  const n = nomCourse(x.course, x.season) || (courseParId(x.race_id) || {}).name;
+  const n = nomCourse(x.course, x.season) || nomC((courseParId(x.race_id) || {}).name);
   if (n) return n;
   const brut = String(x.course || "").split("|")[0];
   return brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : x.race_id;
@@ -2768,7 +2783,7 @@ function articleCoureur(cr) {
   ].filter(Boolean);
   const notes = notesCorrections(cr.ent);
   return {
-    tete: { cls: "id-coureur", media: photo, credit, titre: h.name || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml, sur: "Coureur" },
+    tete: { cls: "id-coureur", media: photo, credit, titre: nomAffiche(h.name) || "Coureur", sub: `${flag(h.flag, h.nationality)}<span>${esc(infos)}</span>`, ligne: eqHtml, sur: "Coureur" },
     infobox: faits.length || notes ? htmlInfobox({ credit: notes, faits }) : "",
   };
 }
@@ -2961,7 +2976,7 @@ function htmlParcours(cr) {
   });
   const ans = x => x.deb == null ? "" : x.depuis ? `depuis ${x.deb}` : x.deb === x.fin ? String(x.deb) : `${x.deb}–${x.fin}`;
   const avecMj = L.some(x => x.mj);
-  const li = L.map(x => `<li><span class="nm">${avecMj ? `<span class="eq-mj">${x.mj ? slotMaillot(x.mj.team, x.mj.y) : ""}</span>` : ""}${x.href ? `<a class="tlink" href="${esc(x.href)}">${esc(x.nom)}</a>` : esc(x.nom)}</span><span class="an">${esc(ans(x))}</span></li>`).join("");
+  const li = L.map(x => `<li><span class="nm">${avecMj ? `<span class="eq-mj">${x.mj ? slotMaillot(x.mj.team, x.mj.y) : ""}</span>` : ""}${x.href ? `<a class="tlink" href="${esc(x.href)}">${esc(nomAffiche(x.nom))}</a>` : esc(nomAffiche(x.nom))}</span><span class="an">${esc(ans(x))}</span></li>`).join("");
   const natL = nat.length ? `<div class="tbl-note">Sélection nationale : ${nat.slice().reverse().map(n => lienEquipeRef(String(n.y), n.ref, n.y)).join(", ")}</div>` : "";
   return `<div class="card"><h2 class="h-sec">Équipes</h2><ul class="eqlist">${li}</ul>${natL}</div>`;
 }
@@ -3009,7 +3024,7 @@ function htmlSaison(cr) {
   } else {
     pal = groupes.map(g => {
       const c = (D.races || {})[g.id] || {}, ci = courseParId(g.id);
-      const nom = c.name || (ci && ci.name) || g.id;
+      const nom = nomC(c.name || (ci && ci.name) || g.id);
       return `<div class="card table-card pal-group">
         <button class="pal-head" data-open="${esc(g.id)}" data-stage="">${ci ? flag(ci.flag, ci.country) : ""}<span class="n">${esc(nom)}</span>${c.category ? catBadge(c.category, c.uci_class) : ""}</button>
         ${g.items.map(x => {
@@ -3027,7 +3042,7 @@ function renderCoureur() {
   const cr = state.cr, body = cible();
   if (!cr || !state.route || state.route.nom !== "coureur") return;
   const h = identite(cr);
-  titre(h.name || "Coureur");
+  titre(nomAffiche(h.name) || "Coureur");
   const defs = ongletsCoureur(cr);
   if (!h.name || !defs.length) {
     body.innerHTML = `<div class="pg"><div class="vide">${cr.msg && !cr.ent ? esc(cr.msg) : "Pas d'archives pour ce coureur"}</div></div>`;
@@ -3138,7 +3153,7 @@ async function pageCoureurHistorique(r, tok) {
   const naiss = f.birth_date ? dateWd(f.birth_date, f.birth_precision) : "", deces = f.death_date ? dateWd(f.death_date, f.death_precision) : "";
   const P = f.palmares_historique || [];
   const T = f.totaux || {};
-  const tete = { cls: "id-coureur", media: `<div class="hero-photo"><span aria-hidden="true">${esc(initialesDe(f.name))}</span></div>`, titre: f.name, sur: "Coureur",
+  const tete = { cls: "id-coureur", media: `<div class="hero-photo"><span aria-hidden="true">${esc(initialesDe(f.name))}</span></div>`, titre: nomAffiche(f.name), sur: "Coureur",
     sub: `${f.flag ? flag(f.flag, "") : ""}<span>${esc([nat.map(nomPays).join(" / "), "Palmarès historique"].filter(Boolean).join(" · "))}</span>` };
   const infobox = htmlInfobox({ faits: [naiss ? ["Naissance", naiss] : null, deces ? ["Décès", deces] : null].filter(Boolean) });
   const cles = [...new Set(P.map(x => lettreId(x.course)))];
@@ -3163,7 +3178,7 @@ function nomRecent(C, cle) {
     const m = (ys || []).length ? Math.max(...ys) : -1;
     if (!best || m > best.m || (m === best.m && nom < best.nom)) best = { nom, m };
   }
-  if (best) return best.nom;
+  if (best) return nomC(best.nom);
   const brut = String(cle || "").split("|")[0];
   return brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : "Épreuve";
 }
@@ -3727,7 +3742,7 @@ function htmlResultats() {
         const n = i++;
         const sub = sousTitreResultat(e);
         const badge = e.t === "l" ? '<span class="badge">Lignée</span>' : e.nat ? '<span class="badge">Sélection</span>' : "";
-        return `<button class="sr-item nav${S.sel === n ? " sel" : ""}" role="option" aria-selected="${S.sel === n}" id="sr-i${n}" data-sr="${e.t}" data-id="${esc(e.id)}">${fl}<span class="sr-main"><span class="nm">${esc(nomResultat(e))}</span>${sub ? `<span class="sr-sub">${esc(sub)}</span>` : ""}</span>${badge}${yr}</button>`;
+        return `<button class="sr-item nav${S.sel === n ? " sel" : ""}" role="option" aria-selected="${S.sel === n}" id="sr-i${n}" data-sr="${e.t}" data-id="${esc(e.id)}">${fl}<span class="sr-main"><span class="nm">${esc(nomAffiche(nomResultat(e), e.t === "r"))}</span>${sub ? `<span class="sr-sub">${esc(sub)}</span>` : ""}</span>${badge}${yr}</button>`;
       }
       return "";
     }).join("");
@@ -3911,7 +3926,7 @@ function htmlFavoris(type) {
   const ed = favEdit === type && L.length > 1;
   const b = (e, d, i) => `<button type="button" class="fav-fl" data-action="fav-dep" data-type="${type}" data-id="${esc(e.id)}" data-d="${d}" aria-label="${d < 0 ? "Monter" : "Descendre"} ${esc(e.n)}"${(d < 0 ? i === 0 : i === L.length - 1) ? " disabled" : ""}>${d < 0 ? "↑" : "↓"}</button>`;
   return `<section class="fav"><div class="fav-tete"><h2 class="sec-h">Favoris</h2>${L.length > 1 ? `<button type="button" class="fav-org" data-action="fav-edit" data-type="${type}">${ed ? "Terminé" : "Réorganiser"}</button>` : ""}</div>
-    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(e.n)}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
+    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(nomAffiche(e.n, type === "courses"))}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
 }
 const cacherFavoris = oui => cible().querySelectorAll(".fav-slot").forEach(n => { n.hidden = oui; });
 /** Emplacement rempli par majFavoris (page de fond comprise). */
@@ -4070,7 +4085,11 @@ function routeur(opts) {
 }
 /** Lien reçu de l'extérieur (notification de l'application), à chaud : ouvre l'adresse sans recharger. */
 window.ouvrirLien = url => {
-  const h = new URL(url, location.href).hash || "#/";
+  const u = new URL(url, location.href);
+  // Lien d'une notification ou d'un widget : toujours une adresse du foot ; « ?velo=course/… » désigne une course d'ici, le reste s'ouvre là-bas
+  const v = /^course\/(uci-[a-z0-9-]{1,40}(\/(?:F|\d{1,3}[a-z]?))?)$/.exec(u.searchParams.get("velo") || "");
+  if (!v && u.pathname !== location.pathname) { if (u.origin === location.origin) location.assign(u.href); return; }
+  const h = v ? `#course/${v[1]}` : u.hash || "#/";
   if (h !== location.hash) go(h);
 };
 async function pageIntrouvable(r, tok) {
@@ -4185,7 +4204,7 @@ function htmlUne(x, it) {
   if (x) {
     return `<button class="une o0" style="${catStyle(x.category)}" data-open="${esc(x.id)}" data-stage="">
       <span class="une-tag">EN COURS</span>
-      <span class="une-nom">${flag(x.flag, x.country)}<span>${esc(x.name)}</span></span>
+      <span class="une-nom">${flag(x.flag, x.country)}<span>${esc(nomC(x.name))}</span></span>
       <span class="une-sub"><span>${esc(plage(x.start_date, x.end_date))}</span>${catBadge(x.category, x.uci_class)}</span>
       ${x.race_type === "stage_race" ? htmlProgression(x.stages_done, x.stages_total) : ""}
       ${x.leader ? `<span class="une-ligne"><span>Leader : ${flag(x.leader.flag, x.leader.nationality)} <b>${esc(x.leader.name)}</b>${x.leader.team ? ` <span class="eq">· ${esc(x.leader.team)}</span>` : ""}</span>${slotMaillot(x.leader.team, x.start_date)}</span>` : ""}
@@ -4195,9 +4214,9 @@ function htmlUne(x, it) {
   const c = courseParId(it.race_id), w = it.winner, sn = refLibelle(it.label, it.stage_number);
   return `<button class="une o0" style="${catStyle(c && c.category)}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">
     <span class="une-tag">DERNIER RÉSULTAT</span>
-    <span class="une-nom">${flag(c && c.flag, c && c.country)}<span>${esc(it.race_name)}</span></span>
+    <span class="une-nom">${flag(c && c.flag, c && c.country)}<span>${esc(nomC(it.race_name))}</span></span>
     <span class="une-sub"><span>${esc(it.label)} · ${esc(dateCourte(it.date))}</span>${c ? catBadge(c.category, c.uci_class) : ""}</span>
-    ${w ? `<span class="une-ligne"><span>Vainqueur : ${drapeauDe(w)} <b>${esc(w.name)}</b>${w.team ? ` <span class="eq">· ${esc(w.team)}</span>` : ""}</span>${slotMaillot(w.equipe ? w.name : w.team, it.date)}</span>` : ""}
+    ${w ? `<span class="une-ligne"><span>Vainqueur : ${drapeauDe(w)} <b>${esc(nomAffiche(w.name))}</b>${w.team ? ` <span class="eq">· ${esc(nomAffiche(w.team))}</span>` : ""}</span>${slotMaillot(w.equipe ? w.name : w.team, it.date)}</span>` : ""}
   </button>`;
 }
 /** Carte d'un dernier résultat de l'accueil : filet de catégorie, maillot du vainqueur, résumé replié. */
@@ -4205,10 +4224,10 @@ function carteAccueil(it) {
   const c = courseParId(it.race_id), sn = refLibelle(it.label, it.stage_number), w = it.winner, bf = it.best_french;
   const an = (pd(it.date) || {}).y;
   return `<article class="rcard lk" style="${catStyle(c && c.category)}">
-    <div class="rc-head">${flag(c?.flag, c?.country)}<a class="race-name stretch" href="${esc(hrefCourse(it.race_id, sn))}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">${esc(it.race_name)}</a>${c ? catBadge(c.category, c.uci_class) : ""}</div>
+    <div class="rc-head">${flag(c?.flag, c?.country)}<a class="race-name stretch" href="${esc(hrefCourse(it.race_id, sn))}" data-open="${esc(it.race_id)}" data-stage="${esc(sn)}">${esc(nomC(it.race_name))}</a>${c ? catBadge(c.category, c.uci_class) : ""}</div>
     <div class="rc-sub">${esc(it.label)} · ${esc(dateCourte(it.date))}</div>
     ${w ? `<div class="winner-line"><span class="pill-label">Vainqueur</span>${drapeauDe(w)}
-      <div class="who"><div class="nm">${nomDe(w, an)}</div><div class="small muted eq-l">${slotMaillot(w.equipe ? w.name : w.team, it.date)}<span>${esc(w.team || "")}</span></div></div></div>` : ""}
+      <div class="who"><div class="nm">${nomDe(w, an)}</div><div class="small muted eq-l">${slotMaillot(w.equipe ? w.name : w.team, it.date)}<span>${esc(nomAffiche(w.team || ""))}</span></div></div></div>` : ""}
     ${bf && bf.rank !== 1 ? ligneCoureur(bf.rider, "Meilleur FR", `${rang(bf.rank)}${bf.classification === "gc" ? " au général" : ""}`, an) : ""}
     ${it.ai_summary ? `<details class="resume"><summary>Résumé</summary><p>${esc(it.ai_summary)}</p></details>` : ""}
   </article>`;
@@ -4219,7 +4238,7 @@ function blocFrancais(ix) {
   const W = T.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 5);
   return `<div class="blk-h"><h2>Français à la une</h2><a href="${esc(hrefCoureurs({ vue: "francais" }))}">Les Français</a></div>
     <div class="minis">${W.map(w => `<button class="mini" data-open="${esc(w.race_id)}" data-stage="${esc(refLibelle(w.label, w.stage_number))}">
-      <span class="d">${esc(dateCourte(w.date))}</span><span class="t"><b>${flag("fr", "France")} ${esc(w.rider)}</b><small>${esc(w.race_name)}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span>
+      <span class="d">${esc(dateCourte(w.date))}</span><span class="t"><b>${flag("fr", "France")} ${esc(nomAffiche(w.rider))}</b><small>${esc(nomC(w.race_name))}${w.label && w.label !== "Course" ? " · " + esc(w.label) : ""}</small></span>
       <span class="badge fr">1er</span></button>`).join("")}</div>
     <div class="count-line" style="margin-top:6px">${T.length} victoire${T.length > 1 ? "s" : ""} française${T.length > 1 ? "s" : ""} en ${esc(ix.season ?? state.current)}</div>`;
 }
@@ -4260,7 +4279,7 @@ function blocCeJourLa(L) {
   const auj = new Date();
   return `<div class="blk-h"><h2>Ce jour-là</h2><span class="small muted">${jourMois(auj.getDate())} ${MOIS[auj.getMonth()]}</span></div>
     <div class="minis">${L.map(x => `<a class="mini" href="${esc(x.href)}"><span class="d">${esc(x.an)}</span>
-      <span class="t"><b>${flag(x.flag, nomPays(x.pays))} ${esc(x.nom)}</b><small>${x.win.flag ? flag(x.win.flag, x.win.nat || "") + " " : ""}${esc(x.win.name || "Vainqueur")}</small></span><span class="badge">1er</span></a>`).join("")}</div>`;
+      <span class="t"><b>${flag(x.flag, nomPays(x.pays))} ${esc(nomC(x.nom))}</b><small>${x.win.flag ? flag(x.win.flag, x.win.nat || "") + " " : ""}${esc(nomAffiche(x.win.name || "Vainqueur"))}</small></span><span class="badge">1er</span></a>`).join("")}</div>`;
 }
 function surVisible(el, f) {
   if (!el) return;
@@ -4303,19 +4322,19 @@ function htmlJourCourse(e, m) {
   const id = e.r, av = !!m.av, href = av ? "" : hrefCourse(id, e.s || "");
   const sous = [e.l, TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
   const trajet = [e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, e.km ? `${String(e.km).replace(".", ",")} km` : ""].filter(Boolean).join(" · ");
-  const nomC = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(x.n) : plink(x.id, x.n)}`;
+  const nomJ = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(nomAffiche(x.n)) : plink(x.id, x.n)}`;
   const ligne = (lab, html) => `<div class="jl"><span class="jl-l">${lab}</span><span class="jl-v">${html}</span></div>`;
   const v = e.v, fr = e.fr, lg = e.lg;
   const corps = [
     trajet ? `<div class="jl-t">${esc(trajet)}</div>` : "",
     e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" ? '<div class="jl-t">À venir</div>' : "",
-    v ? ligne("Vainqueur", `${nomC(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
+    v ? ligne("Vainqueur", `${nomJ(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
     fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
-    lg ? ligne("Leader", nomC(lg)) : "",
+    lg ? ligne("Leader", nomJ(lg)) : "",
     href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : "",
   ].join("");
   return `<details class="jc" data-jc="${esc(id)}" style="${catStyle(m.cat)}"${joursFermes.has(id) ? "" : " open"}>
-    <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(m.n || "")}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
+    <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(nomC(m.n || ""))}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
     <div class="jc-corps">${corps}</div></details>`;
 }
 /** Jour sans course : les prochaines courses et les derniers résultats, pour que l'accueil vive hors saison. */
@@ -4323,7 +4342,7 @@ async function htmlJourVide(recent, message) {
   const auj = aujourdhui();
   const L = (await courseAVenir()).filter(u => u.start_date >= auj).slice(0, 5);
   const venir = L.map(u => { const n = ecartJours(auj, u.start_date);
-    return `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}</span><span class="t"><b>${flag(u.flag, u.country)} ${esc(u.name)}</b><small>${esc(plage(u.start_date, u.end_date))}</small></span>${catBadge(u.category, u.uci_class)}</div>`; }).join("");
+    return `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}</span><span class="t"><b>${flag(u.flag, u.country)} ${esc(nomC(u.name))}</b><small>${esc(plage(u.start_date, u.end_date))}</small></span>${catBadge(u.category, u.uci_class)}</div>`; }).join("");
   const derniers = (state.index.latest || []).filter(x => x !== recent).slice(0, 5);
   return `<div class="vide">${esc(message || "Aucune course ce jour-là")}</div>
     ${L.length ? `<section class="blk"><div class="blk-h"><h2>Prochaines courses</h2><a href="${esc(hrefCourses({ saison: L[0]._y, vue: "avenir" }))}">Calendrier</a></div><div class="minis">${venir}</div></section>` : ""}
@@ -4481,14 +4500,14 @@ function filtrerEpreuves(r) {
     if (r.pays && e.pays !== r.pays) return false;
     if (q) { if (e._n === undefined) e._n = normIdx(e.n); if (!e._n.includes(q)) return false; }
     return true;
-  }).sort((a, b) => (a.n || "").localeCompare(b.n || "", "fr"));
+  }).sort((a, b) => (nomC(a.n) || "").localeCompare(nomC(b.n) || "", "fr"));
 }
 function rowEpreuve(e) {
   const cat = catEpreuve(e), s = e.s || [], ys = s.length ? (s[0] === s[1] ? String(s[0]) : `${s[0]}–${s[1]}`) : "";
   const sm = [e.type && TYPES_EPREUVE[e.type] ? TYPES_EPREUVE[e.type] : "", ys, nomPays(e.pays)].filter(Boolean).join(" · ");
   const cs = catStyle(cat);
   return `<a class="crow${cat ? " crow-cat" : ""}${e.pays === "FRA" ? " fr" : ""}"${cs ? ` style="${cs}"` : ""} href="${esc(hrefEpreuve(e.k))}">${flag(e.f, nomPays(e.pays))}
-    <div><div class="nm">${esc(e.n)}${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
+    <div><div class="nm">${esc(nomC(e.n))}${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
     <div class="rt"><b>${esc(e.ed)}</b>édition${e.ed > 1 ? "s" : ""}</div></a>`;
 }
 function majBoutonPlus(box, reste, action, pas) {
@@ -4644,7 +4663,7 @@ function rowCoureur(c, tri) {
   const b = tri === "uci" && c.uci != null ? `UCI ${c.uci}` : c.v ? `${c.v} vic.` : "";
   const eq = c.eq ? (c.eqid ? `<a class="tlink" href="${esc(`#equipe/${c.eqid}`)}">${esc(c.eq)}</a>` : esc(c.eq)) : "";
   return `<div class="crow lk${c.fr ? " fr" : ""}">${flag(c.f, nomPays(c.nat))}
-    <div><a class="nm stretch" href="${esc(hrefCoureur(c.id, null))}">${esc(c.n)}</a><div class="sm">${eq}</div></div><div class="rt">${b ? `<b>${esc(b)}</b>` : ""}${esc(ys)}</div></div>`;
+    <div><a class="nm stretch" href="${esc(hrefCoureur(c.id, null))}">${esc(nomAffiche(c.n))}</a><div class="sm">${eq}</div></div><div class="rt">${b ? `<b>${esc(b)}</b>` : ""}${esc(ys)}</div></div>`;
 }
 function majListeCoureurs(depuis) {
   const box = document.getElementById("co-list"); if (!box) return;
@@ -5064,6 +5083,67 @@ signature().then(s => { signatureDepart = s; });
 
 brancherMenu();
 init();
+
+// ===== APPLI ANDROID : début =====
+// Pont vers l'appli Android (Capacitor, dossier android-app/ ; docs/application_android.md). SEULEMENT dans l'appli : hors de celle-ci (navigateur,
+// `window.Capacitor` absent ou non natif) ce bloc ne fait rien. Il recopie vers le plugin natif `Reglages` (SharedPreferences) tout ce que la page garde
+// dans localStorage (favoris des compétitions / équipes / joueurs, filtres, sections ouvertes…) pour que les parties natives (widgets, notifications)
+// le lisent sans passer par le WebView. Valeurs = chaînes telles que la page les écrit (JSON) ; une clé supprimée est envoyée avec `valeur: null`.
+// Le comportement de la page ne change pas : on enveloppe `Storage.prototype.setItem / removeItem / clear` de localStorage et on appelle l'original d'abord.
+(() => {
+  let pont = null;
+  try {
+    const C = window.Capacitor;
+    if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) pont = (C.Plugins && C.Plugins.Reglages) || null;
+  } catch (e) { pont = null; }
+  if (!pont || typeof pont.enregistrer !== 'function') return;
+  let ls = null;
+  try { ls = window.localStorage; } catch (e) { return; }
+  if (!ls) return;
+  const TAILLE_MAX = 200000;          // un réglage plus gros n'est pas un réglage : ignoré
+  const envoye = new Map();           // clé -> dernière valeur envoyée (pas de doublon d'appel)
+  const envoyer = (cle, valeur) => {
+    try {
+      if (envoye.has(cle) && envoye.get(cle) === valeur) return;
+      if (valeur != null && String(valeur).length > TAILLE_MAX) return;
+      envoye.set(cle, valeur);
+      const p = pont.enregistrer({ cle: String(cle), valeur: valeur == null ? null : String(valeur) });
+      if (p && typeof p.catch === 'function') p.catch(() => { envoye.delete(cle); });
+    } catch (e) { /* pont indisponible : la page continue normalement */ }
+  };
+  const copierTout = () => {
+    try { for (let i = 0; i < ls.length; i++) { const k = ls.key(i); envoyer(k, ls.getItem(k)); } } catch (e) { /* stockage indisponible */ }
+  };
+  const proto = Object.getPrototypeOf(ls);
+  const setO = proto.setItem, remO = proto.removeItem, clrO = proto.clear;
+  proto.setItem = function (k, v) {
+    const r = setO.apply(this, arguments);
+    if (this === ls) { try { envoyer(k, ls.getItem(k)); } catch (e) { /* ignoré */ } }
+    return r;
+  };
+  proto.removeItem = function (k) {
+    const r = remO.apply(this, arguments);
+    if (this === ls) envoyer(k, null);
+    return r;
+  };
+  proto.clear = function () {
+    let cles = [];
+    if (this === ls) { try { for (let i = 0; i < ls.length; i++) cles.push(ls.key(i)); } catch (e) { cles = []; } }
+    const r = clrO.apply(this, arguments);
+    cles.forEach(k => envoyer(k, null));
+    return r;
+  };
+  window.addEventListener('storage', e => { if (e.storageArea === ls && e.key != null) envoyer(e.key, e.newValue); });  // autre onglet / fenêtre
+  copierTout();   // état déjà présent au lancement de l'appli
+})();
+// Liens de notification / de widget : la page se déclare prête à l'appli (après son premier affichage) et applique le lien posé avant, sans rechargement
+(() => {
+  let notifs = null;
+  try { const C = window.Capacitor; if (C && typeof C.isNativePlatform === 'function' && C.isNativePlatform()) notifs = (C.Plugins && C.Plugins.Notifs) || null; } catch (e) { notifs = null; }
+  if (!notifs || typeof notifs.lienEnAttente !== 'function') return;
+  Promise.resolve(window.pageInit).catch(() => {}).then(() => notifs.lienEnAttente()).then(r => { if (r && r.lien) return window.ouvrirLien(r.lien); }).catch(() => {});
+})();
+// ===== APPLI ANDROID : fin =====
 </script>
 </body>
 </html>
