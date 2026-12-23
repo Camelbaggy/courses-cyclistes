@@ -25,6 +25,7 @@ import cyclingnews
 import directvelo
 import lnc
 import netutil
+import publication
 import riders
 import selection
 import uci
@@ -34,7 +35,6 @@ import wikipedia_cal
 DATA_DIR = "data"
 RACES_DIR = os.path.join(DATA_DIR, "races")
 REFRESH_DAYS = 3          # une course terminée est recollectée pendant ce nombre de jours (corrections UCI)
-NOTIFY_DAYS = 2           # seules les nouveautés de moins de 2 jours déclenchent un push (pas le rattrapage)
 AI_DAYS = 3               # Gemini seulement pour les étapes récentes ; repli déterministe pour l'historique
 LATEST_COUNT = 20
 SUMMARY_KEYS = ("id", "name", "country", "flag", "uci_class", "category", "race_type", "start_date",
@@ -641,7 +641,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
 
     cn_items = cyclingnews.fetch_items()
     races_by_season: Dict[int, Dict[str, Dict]] = {y: {} for y, _ in plan}
-    new_items: List[Tuple[Dict, int]] = []
+    attente = dict(state.get("attente") or {})       # étapes à notifier (publication.py)
     stopped = False
     count = 0
 
@@ -677,12 +677,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
             race["season"] = y
             races[rid] = race
             _dump(race_path(rid), race)
-            for idx in range(len(race["stages"])):
-                key = stage_key(race, idx)
-                if key not in notified:
-                    notified.add(key)
-                    if _is_recent(race["stages"][idx], today, NOTIFY_DAYS):
-                        new_items.append((race, idx))
+            publication.noter_etapes(race, notified, attente, today)   # notifiée seulement après envoi réussi
 
         # les plus récentes d'abord : ce sont elles qui comptent si le budget de temps est atteint
         picked.sort(key=lambda p: p[0].get("start_date") or "", reverse=True)
@@ -753,8 +748,6 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
         if y > season and y not in indexes:
             indexes[y] = build_index([], y, ups, None)
     index = indexes[season]
-    if new_items:
-        index["notification"] = agents_flash.build_notification(new_items)
     if not only:
         write_season_indexes(season, indexes, today)
     # Rien de neuf (hors horodatage) : fichiers inchangés, donc pas de commit inutile à chaque passage horaire.
@@ -762,6 +755,8 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
     unchanged = {k: v for k, v in old_index.items() if k != "generated_at"} == \
                 {k: v for k, v in index.items() if k != "generated_at"}
     new_state = dict(state, notified=sorted(notified), top10_checked=top10_cache)
+    if attente or "attente" in state:
+        new_state["attente"] = attente
     if unchanged and {k: v for k, v in new_state.items() if k != "last_run"} == \
             {k: v for k, v in state.items() if k != "last_run"}:
         print("[INFO] aucune donnée nouvelle : index et état inchangés")
@@ -772,7 +767,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
     if stopped:
         print(f"[BUDGET] budget de {budget_min:.0f} min atteint : collecte interrompue, reprise au prochain passage")
     print(f"[FIN] saison {season} : {len(races_by_season[season])} courses ; saisons dans le calendrier : "
-          f"{sorted(indexes, reverse=True)} ; {len(new_items)} nouveauté(s) à notifier")
+          f"{sorted(indexes, reverse=True)} ; {len(attente)} étape(s) en attente de notification")
     return index
 
 
