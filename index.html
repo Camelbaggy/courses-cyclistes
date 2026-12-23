@@ -1295,8 +1295,20 @@ function carteCourse(r) {
         ${r._futur ? ' <span class="badge">à venir</span>' : r.status === "in_progress" ? ` <span class="badge live">en cours · ${r.stages_done}${r.stages_total ? "/" + r.stages_total : ""} étapes</span>` : ""}
         ${r.race_type === "stage_race" && !r._futur && r.status !== "in_progress" ? ` <span class="badge">${r.stages_done} étapes</span>` : ""}</div>
         ${!r._futur && (r.winner || r.leader) ? `<div class="small" style="margin-top:4px">${r.winner ? "Vainqueur" : "Leader"} : ${drapeauDe(v)} <b>${nomDe(v, an)}</b></div>` : ""}
+        ${r._futur && r.parcours ? `<details class="resume parcours" data-parcours="${esc(r.parcours)}"><summary>Parcours</summary><div></div></details>` : ""}
       </div>`;
   return `<div class="card ${r._futur ? "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
+}
+
+/** Étapes d'une course à venir (data/parcours/…, ASO), lues à l'ouverture. */
+async function remplirParcours(d) {
+  const box = d.querySelector("div");
+  if (box.childElementCount) return;
+  try {
+    const P = await charger(d.dataset.parcours);
+    const km = x => x != null ? `${String(x).replace(".", ",")} km` : "";
+    box.innerHTML = (P.etapes || []).map(e => `<p><b>${e.n != null ? `${esc(e.n)}. ` : ""}${esc(dateCourte(e.date))}</b> ${esc(e.de)} → ${esc(e.vers)}<small class="muted"> ${esc([km(e.km), e.type, e.heure_depart ? `départ ${e.heure_depart}` : "", e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · "))}</small></p>`).join("");
+  } catch (e) { box.innerHTML = "<p>Parcours indisponible.</p>"; }
 }
 
 function renderFdj() {
@@ -3911,6 +3923,7 @@ function majFavoris() {
 document.addEventListener("change", e => { if (e.target.id === "jb-input" && e.target.value) allerJour(e.target.value); });
 document.addEventListener("toggle", e => {
   const d = e.target;
+  if (d.matches && d.matches("details.parcours") && d.open) remplirParcours(d);
   if (d.matches && d.matches("details.jc")) { if (d.open) joursFermes.delete(d.dataset.jc); else joursFermes.add(d.dataset.jc); }
 }, true);
 function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t); if (F && F.surChangement) F.surChangement(majFavoris); }); }

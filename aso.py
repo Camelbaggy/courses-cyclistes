@@ -27,6 +27,7 @@ l'édition servie est lue dans le <title> de la page /fr/etape-1 ; match_race re
 de la course demandée (aucune donnée d'une autre édition n'est jamais mélangée).
 """
 
+import datetime
 import html
 import re
 from html.parser import HTMLParser
@@ -87,10 +88,15 @@ def edition_year(site: str) -> Optional[int]:
     return _YEARS[site]
 
 
+def site_de(name: str) -> Optional[str]:
+    n = netutil.normalize(re.sub(r"[–—]", " ", name))       # « Paris–Nice » (Wikipédia)
+    return next((k for k, s in SITES.items() if any(a in n for a in s["any"]) and not any(x in n.split() for x in s["none"])), None)
+
+
 def match_race(name: str, start_date: str) -> Optional[Dict[str, Any]]:
     """Référence ASO {"site","base","slug","year","label"} si la course est ASO ET si le site sert l'édition de
     `start_date` ; sinon None."""
-    n = netutil.normalize(name)
+    n = netutil.normalize(re.sub(r"[–—]", " ", name))       # « Paris–Nice » (Wikipédia)
     for key, s in SITES.items():
         if any(k in n for k in s["any"]) and not any(x in n.split() for x in s["none"]):
             try:
@@ -350,6 +356,114 @@ def _route_from_general(aso_ref: Dict[str, Any], n: int, route: Optional[Dict[st
     return route
 
 
+# ---------------------------------------------------------------- parcours d'une édition à venir
+
+MOIS_FR = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"]
+
+
+def _date_fr(texte: str) -> Optional[str]:
+    """« Ven. 02/07/2027 » ou « Dimanche 7 mars 2027 » -> « 2027-07-02 » ; année obligatoire."""
+    m = re.search(r"\b(\d{1,2})/(\d{2})/(20\d\d)\b", texte)
+    if m:
+        j, mo, an = int(m.group(1)), int(m.group(2)), m.group(3)
+    else:
+        m = re.search(r"\b(\d{1,2})(?:er)? (\w+) (20\d\d)\b", netutil.normalize(texte))
+        if not m or m.group(2) not in MOIS_FR:
+            return None
+        j, mo, an = int(m.group(1)), MOIS_FR.index(m.group(2)) + 1, m.group(3)
+    return "%s-%02d-%02d" % (an, mo, j) if 1 <= j <= 31 and 1 <= mo <= 12 else None
+
+
+def _rangees(page: str) -> List[List[str]]:
+    return [[_text(x) for x in re.findall(r"(?s)<t[dh]\b[^>]*>(.*?)</t[dh]>", tr)]
+            for tr in re.findall(r"(?s)<tr\b[^>]*>(.*?)</tr>", page)]
+
+
+def parse_parcours(page: str, annee: int) -> List[Dict[str, Any]]:
+    """Étapes du tableau /fr/parcours-general (jours de repos exclus). Une seule date illisible ou d'une autre année que `annee`,
+    un numéro en double ou un départ absent : liste vide (rien n'est publié)."""
+    rangees = _rangees(page)
+    tete = next((r for r in rangees if "Date" in r), None)
+    if not tete:
+        return []
+    col = {netutil.normalize(t): i for i, t in enumerate(tete)}
+    idate, itype = col.get("date"), col.get("type")
+    itraj, ikm = col.get("depart et arrivee"), col.get("distance")
+    if idate is None or itraj is None:
+        return []
+    etapes: List[Dict[str, Any]] = []
+    for r in rangees[rangees.index(tete) + 1:]:
+        if len(r) <= max(idate, itraj) or (itype is not None and netutil.normalize(r[itype]) == "repos"):
+            continue
+        date = _date_fr(r[idate])
+        villes = [v.strip() for v in r[itraj].split(">")]
+        if not date or int(date[:4]) != annee or len(villes) != 2 or not all(villes):
+            return []
+        e: Dict[str, Any] = {"date": date, "de": villes[0], "vers": villes[1]}
+        if "etape" in col:
+            if not r[col["etape"]].isdigit():
+                return []
+            e["n"] = int(r[col["etape"]])
+        if itype is not None and r[itype]:
+            e["type"] = r[itype]
+        km = re.search(r"([\d.,]+)\s*km", r[ikm]) if ikm is not None and len(r) > ikm else None
+        if km:
+            e["km"] = _num(km.group(1))
+        etapes.append(e)
+    numeros = [e["n"] for e in etapes if "n" in e]
+    return [] if len(numeros) != len(set(numeros)) else etapes
+
+
+def parse_horaires(page: str) -> Dict[str, Any]:
+    """Horaires publiés d'une page /fr/etape-N (tableau des passages à plusieurs moyennes) : heure_depart (première ligne à 0 km
+    du départ), heure_depart_reel (dernière), heure_arrivee [au plus tôt, au plus tard] (0 km de l'arrivée). Absents : {}."""
+    rangees = _rangees(page)
+    if not any(sum(c.endswith("km/h") for c in r) for r in rangees):
+        return {}
+    departs: List[str] = []
+    arrivee: List[str] = []
+    for r in rangees:
+        if len(r) < 5:
+            continue
+        heures = [h.zfill(5) for h in r[4:] if re.fullmatch(r"\d{1,2}:\d{2}", h)]
+        if not heures:
+            continue
+        if r[3] == "0":
+            departs.append(min(heures))
+        if r[2] == "0":
+            arrivee = [min(heures), max(heures)]
+    out: Dict[str, Any] = {}
+    if departs:
+        out["heure_depart"] = departs[0]
+        if departs[-1] != departs[0]:
+            out["heure_depart_reel"] = departs[-1]
+    if arrivee:
+        out["heure_arrivee"] = arrivee
+    return out
+
+
+def parcours(nom: str, debut: str, fin: str) -> Optional[Dict[str, Any]]:
+    """Parcours d'une course à venir : {site, annee, url, etapes} seulement si le site sert l'édition de `debut` (année du titre
+    ET de chaque date) et si les dates tombent dans celles du calendrier (à 2 jours près)."""
+    ref = match_race(nom, debut)
+    if not ref:
+        return None
+    url = ref["base"] + "/fr/parcours-general"
+    page = _page(url)
+    etapes = parse_parcours(page or "", ref["year"])
+    if not etapes:
+        return None
+    jour = datetime.date.fromisoformat
+    marge = datetime.timedelta(days=2)
+    if any(not jour(debut) - marge <= jour(e["date"]) <= jour(fin) + marge for e in etapes):
+        print(f"[WARN] ASO {ref['site']} : dates du parcours hors de celles du calendrier ({nom}) : rien publié")
+        return None
+    for e in etapes:
+        detail = _page(f"{ref['base']}/fr/etape-{e.get('n', 1)}")
+        e.update(parse_horaires(detail or ""))
+    return {"site": ref["site"], "annee": ref["year"], "source": "ASO", "url": url, "etapes": etapes}
+
+
 # ---------------------------------------------------------------- récit
 
 def _article_text(page: str) -> str:
@@ -473,3 +587,37 @@ def enrich_stage(aso_ref: Dict[str, Any], stage_number: Optional[int], stage: Di
                     cur[k] = v
                 elif k in ("distance_km", "elevation_m") and cur.get(k) not in (None, v) and v is not None:
                     print(f"[DIVERGENCE] {ctx} route.{k} : existant {cur.get(k)} / ASO {v} (existant conservé)")
+
+
+def _tests() -> None:
+    import os
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools", "fixtures", "aso")
+
+    def lire(nom: str) -> str:
+        with open(os.path.join(d, nom), encoding="utf-8") as f:
+            return f.read()
+
+    tdf = parse_parcours(lire("parcours_tdf_2027.html"), 2027)
+    assert len(tdf) == 21 and [e["n"] for e in tdf] == list(range(1, 22)), tdf
+    assert tdf[0] == {"date": "2027-07-02", "de": "Édimbourg", "vers": "Carlisle", "n": 1, "type": "Plat", "km": 185.0}, tdf[0]
+    assert parse_parcours(lire("parcours_tdf_2027.html"), 2026) == []            # autre année : rien
+    pn = parse_parcours(lire("parcours_parisnice_2027.html"), 2027)
+    assert len(pn) == 8 and pn[0]["date"] == "2027-03-07" and pn[6]["km"] == 11.4, pn
+    h = parse_horaires(lire("horaires_paristours_2026.html"))
+    assert h == {"heure_depart": "11:55", "heure_depart_reel": "12:10", "heure_arrivee": ["16:46", "17:12"]}, h
+    assert parse_horaires(lire("parcours_tdf_2027.html")) == {}
+    _YEARS.update(tdf=2027)
+    _PAGES[SITES["tdf"]["base"] + "/fr/parcours-general"] = lire("parcours_tdf_2027.html")
+    for n in range(1, 22):
+        _PAGES[SITES["tdf"]["base"] + f"/fr/etape-{n}"] = ""
+    p = parcours("Tour de France", "2027-07-02", "2027-07-25")
+    assert p and p["annee"] == 2027 and len(p["etapes"]) == 21
+    assert parcours("Tour de France", "2027-06-01", "2027-06-20") is None and parcours("Tour de France", "2028-07-02", "2028-07-25") is None
+    assert site_de("Paris–Nice") == "parisnice" and site_de("Tour de France Femmes") is None
+    print("aso : essais OK")
+
+
+if __name__ == "__main__":
+    import sys
+    if "--test" in sys.argv:
+        _tests()

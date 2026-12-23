@@ -507,6 +507,13 @@ saison. « STAY » et « STAY or OUT ? » ignorés. Cache des naissances : `data
 `WT`|`Pro`|`Cont`|`GS1`|`GS2`|`GS3`|null. `encyclopedie.py` pose `niveau` sur les équipes-saisons (et `equipes/index.json`) dont le nom
 concorde avec un seul niveau ; inconnu = absent.
 
+### 4.10 `data/parcours/<site>-<année>.json` (parcours ASO des courses à venir)
+
+`{course, site, annee, source: "ASO", url, lu_le, etapes: [{date, n?, de, vers, type?, km?, heure_depart?, heure_depart_reel?,
+heure_arrivee?: [tôt, tard]}]}`. Publié seulement si l'année du titre du site ET de chaque date est celle de la course et que les dates
+tombent dans celles du calendrier (±2 j) ; relu au plus une fois par 20 h. Horaires : seulement ceux publiés (page d'étape). L'entrée
+`upcoming` porte `parcours` (chemin) ; `jours-<année>.json` a alors une ligne par étape (`l`, `de`, `vers`, `km`, `t`).
+
 ## 5. Interfaces Python (contrat entre modules)
 
 Tous les modules utilisent `netutil.py` (`fetch_text`, `fetch_json`, `post_form_json`, pause par hôte, cache
