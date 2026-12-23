@@ -21,10 +21,16 @@ concurrency:
   group: update-data
   cancel-in-progress: false
 
+# Ordre : collecte -> commit + push -> page publique vérifiée -> notification ntfy -> état « notifié » republié.
+# Tout échec (jamais une annulation) déclenche une alerte ntfy, une par cause et par jour.
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      PYTHONUNBUFFERED: "1"
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      DASHBOARD_URL: ${{ vars.DASHBOARD_URL || 'https://camelbaggy.github.io/courses-cyclistes/' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,36 +38,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Collecte, résumés, notification
+      - name: Collecte et résumés
+        id: collecte
+        timeout-minutes: 50
         env:
-          PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+          SAISON: ${{ inputs.season }}
+          SANS_PUSH: ${{ inputs.no_notify }}
         run: |
           ARGS=""
-          if [ -n "${{ inputs.season }}" ]; then ARGS="$ARGS --season ${{ inputs.season }}"; fi
-          if [ "${{ inputs.no_notify }}" = "true" ]; then ARGS="$ARGS --no-notify"; fi
+          if [ -n "$SAISON" ]; then ARGS="$ARGS --season $SAISON"; fi
+          if [ "$SANS_PUSH" = "true" ]; then ARGS="$ARGS --no-notify"; fi
           python run_pipeline.py $ARGS
-      - name: Commit des données
+          python .github/scripts/course_lointaine.py --memoriser
+      - name: Publication des données
+        id: publication
+        run: bash .github/scripts/publier.sh
+      - name: Notification (après publication vérifiée)
+        id: notification
+        if: ${{ success() && !inputs.no_notify }}
+        run: python run_pipeline.py --notifier
+      - name: Publication de l'état de notification
+        id: etat
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' }}
+        run: bash .github/scripts/publier.sh --etat-seul
+      - name: Alerte d'échec
+        if: failure()
+        env:
+          COLLECTE: ${{ steps.collecte.outcome }}
+          PUBLICATION: ${{ steps.publication.outcome }}
+          NOTIFICATION: ${{ steps.notification.outcome }}
+          CAUSE_NOTIFICATION: ${{ steps.notification.outputs.cause }}
+          ETAT: ${{ steps.etat.outcome }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          if git diff --cached --quiet; then echo "Aucun changement"; exit 0; fi
-          git commit -m "chore: mise à jour automatique des résultats"
-          # Poussée robuste : en cas de course (autre passage, commit sur la branche), on rebase (nos fichiers
-          # l'emportent) et on réessaie, 5 fois au plus.
-          for ESSAI in 1 2 3 4 5; do
-            if git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              PUSH_OK=1
-              break
-            fi
-            echo "push refusé (essai ${ESSAI}/5)"
-            git rebase --abort 2>/dev/null || true
-            sleep $((5 + RANDOM % 16))
-          done
-          if [ "${PUSH_OK:-0}" != "1" ]; then
-            echo "::error::échec du push après 5 essais"
-            exit 1
+          CAUSE=workflow
+          if [ "$COLLECTE" = "failure" ]; then CAUSE=collecte
+          elif [ "$PUBLICATION" = "failure" ] || [ "$ETAT" = "failure" ]; then CAUSE=push
+          elif [ "$NOTIFICATION" = "failure" ]; then CAUSE="${CAUSE_NOTIFICATION:-envoi}"
           fi
+          python3 run_pipeline.py --alerte "$CAUSE"
+          bash .github/scripts/publier.sh --alertes || true

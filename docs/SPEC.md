@@ -56,7 +56,9 @@ data/index.json               index léger, lu au chargement de la page
 data/races/<race_id>.json      détail d'une course, chargé à l'ouverture
 data/seasons.json              {"current": 2026, "available": [2026, 2025]} — sélecteur de saison de la page
 data/index-<année>.json        index de chaque saison (même schéma ; index.json = saison courante)
-data/state.json                état interne (clés déjà notifiées, horodatages) — non lu par la page
+data/state.json                état interne (clés notifiées, `attente`, horodatages) — non lu par la page
+data/etat_alertes.json         alertes d'échec déjà envoyées {cause: jour} — non lu par la page
+data/calendrier_lointain.json  courses d'Océanie / Asie / Moyen-Orient pas finies (veille du matin) — non lu par la page
 data/ranking-<année>.json     classement UCI de fin de saison d'une saison terminée encore au Calendrier (schéma de ranking.json, `season` = année ; écrit une fois
                                avec `team_code` par `collector.classements_fin_calendrier`, immuable, retiré à la rotation ; lu par l'encyclopédie seulement)
 ```
@@ -497,7 +499,8 @@ Flash-Lite, repli déterministe, budget `AI_BUDGET_SECONDS`, comme le projet foo
 centré sur la course puis sur les Français. Les textes `stories` (articles) servent de contexte narratif ; tout
 chiffre (rang, écart, temps) du résumé doit figurer dans la partie factuelle du dossier (contrôle).
 
-`notify.py` : `send(index_path)` publie `index.json["notification"]` sur ntfy (JSON POST, comme le foot).
+`notify.py` : `publier(payload)` (ntfy, JSON POST, comme le foot), `deja_publies()` (anti-doublon). `publication.py` : quoi envoyer et quand (§7).
+`index.json.notification` reste présent au schéma mais toujours `send: false`.
 
 `collector.py` / `run_pipeline.py` : orchestration (chef de projet).
 
@@ -519,6 +522,10 @@ Encyclopédie à routes (hash), thème sombre ; détail du routeur, des pages et
 ## 7. Planification et notification
 
 Workflow `update.yml` : toutes les heures de 13 h à 22 h UTC + 6 h UTC (rattrapage), commit de `data/` sur `main`.
-Push ntfy seulement si de nouveaux résultats de courses suivies sont apparus depuis le dernier passage
-(une seule notification par passage, regroupant les nouveautés ; clés dans `state.json`).
+La collecte met les étapes récentes (≤ 2 jours) nouvelles dans `state.json.attente` `{"<race_id>:<étape>": {race_id, date}}`.
+Ordre : commit + push (`publier.sh`), puis `run_pipeline.py --notifier` : la page publique doit servir les données à jour (sondage 20 s,
+10 min au plus), envoi ntfy (UNE notification par passage : lien `#course/<id>/<étape>`, groupée s'il y a plusieurs étapes), la clé passe dans `notified`
+seulement après un envoi réussi, puis l'état est republié. Échec : retenté au passage suivant. Échec du passage : alerte ntfy unique par
+cause et par jour (`data/etat_alertes.json`). Passage du matin : `veille_update.sh` relance toutes les 60 min de 4 h à 13 h UTC les jours de
+course en Océanie / Asie / Moyen-Orient (`data/calendrier_lointain.json`).
 Secrets : `GEMINI_API_KEY`, `NTFY_TOPIC` ; variable `DASHBOARD_URL`.

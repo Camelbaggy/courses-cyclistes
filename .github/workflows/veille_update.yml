@@ -5,7 +5,8 @@ name: Veille update (relance des passages sautés)
 #   - entre 13 h et 23 h UTC (créneau des courses) : si le dernier passage date d'au moins 50 min. À :52, un passage de :17 qui
 #     a eu lieu date d'environ 35 min (pas de relance) ; s'il a été sauté, le dernier date d'au moins ~60 min (relance).
 #     Une relance de la veille à :52 compte comme un passage : la suivante n'a lieu qu'une heure plus tard au plus tôt ;
-#   - entre 7 h et 9 h UTC (heures 7 et 8) : si le dernier passage date d'au moins 3 h (rattrapage du cron matinal de 6 h 41) ;
+#   - entre 4 h et 13 h UTC les jours de course en Océanie / Asie / Moyen-Orient : si le dernier passage date d'au moins 60 min ;
+#   - sinon entre 7 h et 9 h UTC (heures 7 et 8) : si le dernier passage date d'au moins 3 h (rattrapage du cron de 6 h 41) ;
 #   - hors de ces créneaux : rien.
 # Rien n'est relancé si un passage d'update.yml est en file ou en cours. Aucun accès aux données : lecture de la liste des
 # exécutions et déclenchement seulement (jeton du dépôt).
@@ -32,7 +33,11 @@ jobs:
       - name: Checkout des scripts
         uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            /.github/scripts/
+            /data/index*.json
+            /data/calendrier_lointain.json
+          sparse-checkout-cone-mode: false
       - name: Relance d'update.yml si son passage a été sauté
         env:
           GH_TOKEN: ${{ github.token }}

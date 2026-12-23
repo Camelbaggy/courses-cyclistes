@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Point d'entrée : collecte + résumés + écriture de data/ + notification ntfy."""
+"""Point d'entrée : collecte + résumés + écriture de data/.
+
+La notification ntfy est une étape SÉPARÉE (`--notifier`), lancée après le commit et le push des données."""
 
 import argparse
 import datetime as dt
+import sys
 
 import collector
 import netutil
-import notify
+import publication
 
 
 def parse_saisons(txt: str) -> list:
@@ -46,9 +49,23 @@ def main() -> None:
                         "--budget-min en minutes, 0 = illimité) ; comme --wikidata, n'écrit pas les entités")
     p.add_argument("--entites", action="store_true",
                    help="reconstruit ARCHIVES_DIR/entites/ à la main (collector.write_entites, lit le cache Wikidata) ; normalement fait par le passage d'archives")
-    p.add_argument("--no-notify", action="store_true", help="ne pas envoyer de push ntfy")
+    p.add_argument("--no-notify", action="store_true", help="les nouveautés de ce passage ne seront jamais notifiées")
+    p.add_argument("--notifier", action="store_true",
+                   help="après commit et push : attend que la page publique soit à jour puis envoie les étapes en attente "
+                        "(code 2 : page non à jour, 3 : envoi ntfy en échec)")
+    p.add_argument("--alerte", default="", choices=[""] + sorted(publication.CAUSES), metavar="CAUSE",
+                   help="alerte ntfy d'échec, une par cause et par jour : " + ", ".join(sorted(publication.CAUSES)))
     a = p.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    if a.alerte:
+        publication.alerter(a.alerte, publication.url_passage(), today=today)
+        return
+    if a.notifier:
+        code = publication.notifier(today=today)
+        publication.ecrire_cause(code)
+        if code:
+            sys.exit(code)
+        return
     netutil.set_raw_dir(a.save_raw or None)
     if a.wikidata or a.historique or a.entites:
         if a.wikidata:
@@ -64,10 +81,11 @@ def main() -> None:
         collector.run_archive(parse_saisons(a.archive), today=today, budget_min=a.budget_min,
                               max_races=a.max_races, only=a.only, budget_classements_min=a.budget_classements)
         return   # jamais de notification en mode archives
+    deja = publication.cles_en_attente() if a.no_notify else set()
     collector.run(a.season, today=today, only=a.only, max_races=a.max_races,
                   budget_min=a.budget_min)
-    if not a.no_notify:
-        notify.send("data/index.json")
+    if a.no_notify:
+        publication.ignorer_nouvelles(deja)
 
 
 if __name__ == "__main__":
