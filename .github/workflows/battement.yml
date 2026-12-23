@@ -2,7 +2,8 @@ name: Battement (veille auto-entretenue)
 
 # GitHub saute la plupart des crons, mais jamais les workflow_dispatch. Ce workflow est donc un « battement » : un job de ~330 min
 # qui, toutes les 10 min, exécute les contrôles de veille_update.yml (.github/scripts/veille_update.sh : relance update.yml
-# s'il a été sauté, seuil 50 min entre 13 h et 23 h UTC, 180 min entre 7 h et 9 h, sinon rien).
+# s'il a été sauté, seuil 50 min entre 13 h et 23 h UTC, 60 min entre 4 h et 13 h les jours de course lointaine,
+# 180 min entre 7 h et 9 h, sinon rien).
 # Au bout de ~330 min, il se relance lui-même (workflow_dispatch) puis se termine ; la concurrence (groupe battement, sans
 # annulation) place le suivant en attente jusqu'à la fin de celui-ci. Un autre battement déjà en cours à l'arrivée : sortie.
 # Secours : veille_update.yml (cron) relance battement.yml s'il n'est ni en file ni en cours. Lecture de la liste des
@@ -26,7 +27,11 @@ jobs:
       - name: Checkout des scripts
         uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: |
+            /.github/scripts/
+            /data/index*.json
+            /data/calendrier_lointain.json
+          sparse-checkout-cone-mode: false
       - name: Battement
         env:
           GH_TOKEN: ${{ github.token }}
