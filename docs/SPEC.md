@@ -477,6 +477,7 @@ Avant 2009 (`sources_historiques`) : hors périmètre. Rotation : `data/jours-<S
      "jours": {"AAAA-MM-JJ": [{r, s, l, t, de, vers, km, st: "fini"|"prevu"|"annule", v: {id, n, f, eq, fr} | {n, equipe: 1, fr},
                                 fr: {id, n, rg, equipe}, lg: {id, n, f, fr}}]}}
 
+- `k` (facultatif) : clé canonique de la course (`alias_courses.json`), seulement quand elle diffère de la clé tirée de `n` et `p` ; une course suivie qui a changé de nom y est reconnue.
 - Clé absente = donnée absente (`fr` booléen = 1). `s` / `l` seulement pour une étape numérotée d'une course par étapes (référence de `#course/<id>/<s>`).
 - Course par étapes en cours : un `{r, st: "prevu"}` par jour après la dernière étape connue jusqu'à la fin. Course à venir (index `upcoming`, sans fiche) :
   identifiant `av-<nom>-<début>`, `av: 1` (pas de page de course), un `prevu` par jour.
