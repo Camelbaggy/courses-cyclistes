@@ -488,6 +488,25 @@ Avant 2009 (`sources_historiques`) : hors périmètre. Rotation : `data/jours-<S
 Étape annulée : rien ; contre-la-montre par équipes : l'équipe, jamais un coureur ; dernière étape sans général : attendre. `data/evenements_vus.json` = identifiants déjà vus (15 jours) : premier passage et `--no-notify` = rien d'annoncé, correction tardive = pas de nouvelle alerte. ntfy inchangé.
 Section `courses` (widgets de l'appli, champs ajoutés le 23/12/2026, les anciens inchangés) : `tags`, `jours` (jours de course de la fenêtre), `etapes` (total), `maillot_leader` (Jaune / Rose / Rouge), `dv` (jour du dernier résultat), `rg` {rider_id: rang} (20 premiers et Français de la dernière étape), `fin` {v, mfr, rg} (classement final d'une course par étapes finie), `podium` (championnats) ; personnes : `c` (nom de famille d'après l'identifiant, sinon nom complet) et `m` (maillot PCM Mod, sinon WorldDB ; absent si non déterminé).
 
+### 4.8 `data/fil_coureurs.json` (page Coureurs, `fil_coureurs.py`, à chaque passage)
+
+`{source, maj, methode_forme, francais: {du, au, hors_saison, coureurs: [{rider_id, nom, nat, flag, equipe, fr, resultats: [{date,
+course_id, course, etape?, classement (stage|gc|points|mountain|youth), rang, points?}] (3 au plus, meilleurs d'abord)}]}, forme: {du, au,
+coureurs: [{rider_id, …, points, resultats}] (20), francais (20)}, saison: {saison, coureurs: [{rider_id, …, victoires, generaux,
+podiums}] (20), francais (20)}}`. Français : rang <= 20 sur 7 jours ; sans résultat français depuis 7 jours, les 7 jours qui se terminent
+au dernier (`hors_saison`). Forme : points UCI publiés sur 30 jours. Réécrit seulement si le contenu change.
+
+### 4.9 `data/transferts-<saison>.json` et `niveaux_equipes.json` (`transferts_cq.py`, CQ Ranking, crédit « CQ Ranking »)
+
+`{saison: 2027, source, url, lu_le, fiches_restantes, equipes_arretees: [nom], transferts: [{coureur: {nom (« NOM Prénom » de CQ),
+cq_id, nat?, rider_id?}, de?: {nom, code?, niveau?, nom_avant?} | {categorie: "Junior"|"Elite-2"}, vers?: idem, type:
+"transfert"|"arrivee"|"depart"|"retraite", en_saison?: 2026, date?, date_type?: "depuis"|"jusqu_au"}]}`. `rider_id` seulement si la date
+de naissance de la fiche CQ est égale à la nôtre. CQ ne publie pas de date d'annonce : `date` n'existe que pour les mouvements en cours de
+saison. « STAY » et « STAY or OUT ? » ignorés. Cache des naissances : `data/transferts_cq_fiches.json`.
+`niveaux_equipes.json` (racine, `python transferts_cq.py --niveaux`) : `{saisons: {"<année>": [[équipe, niveau, code CQ]]}}`, niveau
+`WT`|`Pro`|`Cont`|`GS1`|`GS2`|`GS3`|null. `encyclopedie.py` pose `niveau` sur les équipes-saisons (et `equipes/index.json`) dont le nom
+concorde avec un seul niveau ; inconnu = absent.
+
 ## 5. Interfaces Python (contrat entre modules)
 
 Tous les modules utilisent `netutil.py` (`fetch_text`, `fetch_json`, `post_form_json`, pause par hôte, cache
