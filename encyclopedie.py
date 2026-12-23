@@ -65,6 +65,8 @@ FINAUX_PODIUM = 3
 # France Saitama Criterium » (autre clé, course d'un jour) n'en fait pas partie. Les deux premières variantes de la
 # Vuelta sont celles présentes dans editions.json (le nom UCI a changé de casse, pas de clé) ; les suivantes sont des
 # graphies plausibles, absentes des données actuelles (listées pour les saisons 2011-2018 en cours de collecte).
+# suffixes des clés d'édition des championnats internationaux et des Jeux (alias_courses.json) : pas des codes pays
+ORGANISMES = frozenset({"UCI", "CIO", "UEC", "CAC", "ACC", "OCC", "PAM"})
 GRANDS_TOURS = {
     "tour": ("tour de france|FRA",),
     "giro": ("giro d italia|ITA",),
@@ -807,10 +809,12 @@ def construire(archives_dir: str, data_dir: str, sortie: Optional[str] = None, n
             if not cle:
                 anomalies["editions_sans_cle"].append(f"{an} {ed['nom']!r} {ed['pays']!r}")
                 continue
-            C = COURSES.setdefault(cle, {"noms": {}, "pays": cle.rsplit("|", 1)[1], "flag": None, "classes": {},
+            pays_cle = cle.rsplit("|", 1)[1]
+            organisme = pays_cle in ORGANISMES        # championnat international : clé par organisme, pas de pays fixe
+            C = COURSES.setdefault(cle, {"noms": {}, "pays": "" if organisme else pays_cle, "flag": None, "classes": {},
                                           "type": None, "_type_an": 0, "editions": []})
             C["noms"].setdefault(ed["nom"], set()).add(an)
-            if ed.get("flag") and not C["flag"]:
+            if ed.get("flag") and not C["flag"] and not organisme:
                 C["flag"] = ed["flag"]
             if ed.get("classe"):
                 C["classes"].setdefault(str(an), ed["classe"])

@@ -176,6 +176,9 @@ Conventions : temps et écarts **toujours en secondes entières** dans le JSON (
 `AAAA-MM-JJ`. Les valeurs UCI `ResultValue` hétérogènes (temps absolu pour le premier, écart « +0:12 » ou
 « s.t. » pour les suivants, points) sont normalisées dans `uci.py`.
 
+Champs ajoutés le 23/12/2026 : `source_name` (championnats : nom de la compétition chez l'UCI, `name` étant le nom français de l'épreuve), `_champ_v` (version de la règle « une course par épreuve »),
+`stages[].cancelled` (étape non disputée, classements vides). Identifiant `uci-<cid>-clm` = contre-la-montre d'une compétition qui réunit plusieurs épreuves.
+
 ### 4.3 `data/state.json`
 
 `{"notified": ["uci-76380:F", "uci-76012:3", …], "last_run": "…"}` — clé `<race_id>:<identifiant d'étape|F>`. **Identifiant d'étape** (`uci.ref_etape`) = `<number><suffixe>` : « 3a » / « 3b » pour deux demi-étapes d'un même jour (suffixe lu dans `name`, « Étape 3b », comme `uci.cle_tri_etape`), « 3 » sans suffixe (identique à l'ancienne clé : aucune renotification), « F » pour le final. Aucun champ ajouté aux fichiers : `index.html` le recalcule depuis `name` / `label` (`refEtape` / `refLibelle`) ; routes `#course/<id>/3b` ; `#course/<id>/3` ouvre l'étape sans suffixe, sinon la première demi-étape ; `prev_stages` du collecteur est indexé par cet identifiant.

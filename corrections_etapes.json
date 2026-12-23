@@ -1,0 +1,13 @@
+{
+ "_lisez_moi": "Table manuelle : ce que DataRide ne dit pas (prologue numéroté « Stage 1 », contre-la-montre typé « IRR »). Clé = identifiant de course puis date de l'étape. Jamais déduit d'un temps : chaque entrée cite sa source.",
+ "uci-77988": {
+  "2026-10-13": {"prologue": true, "type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_Holland (prologue de 3,1 km)", "verifie_le": "2026-12-23"},
+  "2026-10-15": {"type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_Holland (contre-la-montre de 13,6 km)", "verifie_le": "2026-12-23"}
+ },
+ "uci-77401": {
+  "2026-02-20": {"type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Volta_ao_Algarve (étape 3, 19,5 km contre-la-montre)", "verifie_le": "2026-12-23"}
+ },
+ "uci-76378": {
+  "2026-04-06": {"type": "itt", "source": "https://en.wikipedia.org/wiki/2026_Tour_of_the_Basque_Country (étape 1, 13,8 km contre-la-montre)", "verifie_le": "2026-12-23"}
+ }
+}

@@ -24,7 +24,7 @@ python run_pipeline.py --notifier                     # après commit + push : p
 python tools/lancer_tests.py                          # TOUS les essais sans réseau + contrôle des workflows (CI : tests.yml)
 python run_pipeline.py --season 2026 --only Roubaix   # une course
 python tools/inspect_data.py data                     # résumé lisible des données produites
-python uci.py && python selection.py && python wikipedia_cal.py && python riders.py --test   # tests locaux (assert)
+python uci.py && python selection.py && python wikipedia_cal.py && python agents_flash.py --test && python riders.py --test   # tests locaux (assert)
 AI_BUDGET_SECONDS=0 python tools/essais/essai_ia.py   # dossier, repli, notification sur tools/fixtures_ia
 python tools/apercu.py <dossier> [--data tools/fixtures/data] [--sombre]   # captures 390 px (Playwright), dossier obligatoire
 ARCHIVES_DIR=/tmp/arch python run_pipeline.py --archive 2023 --max-races 5  # mode archives (sans ARCHIVES_DIR : data/archives/, à supprimer ensuite)
@@ -158,6 +158,13 @@ Fichiers publiés (`data/`, écrits uniquement par le pipeline ; schéma : `docs
   (log `[ROTATION] saison S archivée dans courses-cyclistes-archives : fichiers retirés de data/`). Tests sans réseau
   (index injecté) dans `collector.py --test`. Une saison reste donc quelques passages dans `data/` après sa sortie du
   Calendrier, le temps que l'archive soit publiée.
+- **Championnats et JO, une course par épreuve hommes élite** (`uci.get_courses`, `collector.collecter_championnat`, classes CC / CM / WC / OG / JO / CN) : DataRide réunit dans une compétition toutes les
+  épreuves ; seules les « Men Elite » (`CategoryCode`, à défaut `RaceName` explicite) sont gardées, jamais femmes / espoirs / juniors / relais mixte. Course en ligne = `uci-<cid>`, contre-la-montre =
+  `uci-<cid>-clm` (compétition consacrée au seul chrono : `uci-<cid>`). Noms français stables (« Championnats du monde · contre-la-montre ») avec `source_name` pour les récits ; clés d'édition internationales
+  réunies par `alias_courses.json` sous un suffixe d'organisme (`|UCI`, `|CIO`, `|UEC`, `|CAC`, `|ACC`, `|OCC`, `|PAM`) : **tout nouveau pays hôte demande deux lignes d'alias**. Reprise unique
+  (`_champ_v` < `CHAMP_VERSION`) dans `run_archive`, saisons complètes comprises, et dans `run()`.
+- **Étapes annulées et corrections** (`uci.corriger_fiche`) : les faux coureurs « Race / Stage Cancelled » sont retirés (étape `cancelled: true`), et `corrections_etapes.json` (manuel, source obligatoire) donne
+  les prologues numérotés « Stage 1 » et les contre-la-montre typés « road » ; appliqué aussi aux fiches déjà écrites, sans réseau.
 - **Classement de fin de saison du Calendrier** (`data/ranking-<S>.json`) : `data/ranking.json` porte la saison UCI du jour (2027 dès mi-octobre 2026) ; sans autre fichier, la saison S terminée mais encore au Calendrier perdrait ses `code_uci` d'équipe (donc lignée, logo, pays Wikidata). `collector.classements_fin_calendrier` (appelée par `write_season_indexes`, jamais bloquante, lecture injectable pour les tests) écrit `ranking-<S>.json` (`uci_ranking.get_ranking(season_year=S)`, même source que les archives) pour toute saison du Calendrier dont la saison UCI est terminée (`uci.season_bounds`) et qui n'est pas celle de `ranking.json` ; fichier immuable une fois écrit avec des `team_code` (plus aucune requête) ; `encyclopedie.lister_sources` le préfère à `ranking.json` (champ `season` égal) ; `lire_classement_fin_saison` (archivage) le réutilise sans requête ; `retirer_saisons_archivees` le supprime à la rotation. `write_riders_files` (appelée APRÈS `classements_fin_calendrier`) l'utilise pour le rang UCI de `riders-<S>.json` à la place du classement du jour (saison suivante), y compris pour une saison passée déjà écrite avec un autre classement (recalculée une fois : la date du classement est notée dans `riders-<S>.json.ranking`).
 - **Saison sportive de l'encyclopédie = ANNÉE CIVILE de la date de la course** (décision du propriétaire, 18/11/2026), pas la saison UCI (mi-octobre : DataRide range
   Giro di Lombardia 16/10/2010 dans l'archive 2011 ; 0 à 10 courses par saison, ~50 au total ; aussi au Calendrier : `data/index-2027.json` contient des courses d'octobre 2026).

@@ -18,6 +18,7 @@ from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 import netutil
+import selection
 
 BASE = "https://dataride.uci.org"
 DISCIPLINE_ROUTE = 10
@@ -396,6 +397,78 @@ class _Temps:
         return temps, ecart
 
 
+# Lignes de service écrites par l'UCI à la place d'un coureur (étape ou course non disputée)
+_RE_FICTIF = re.compile(r"^(?:race|stage|event)-(?:cancell?ed|neutrali[sz]ed)$")
+CORRECTIONS_ETAPES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "corrections_etapes.json")
+_CORR_ETAPES: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+def corrections_etapes() -> Dict[str, Dict[str, Any]]:
+    """{race_id: {date d'étape: {"prologue"?: true, "type"?: "itt"|"ttt"|"road", "source", "verifie_le"}}} : table manuelle
+    pour ce que DataRide ne dit pas (prologue numéroté « Stage 1 », contre-la-montre typé « IRR »). Sans source : ignorée."""
+    global _CORR_ETAPES
+    if _CORR_ETAPES is None:
+        try:
+            with open(CORRECTIONS_ETAPES, encoding="utf-8") as fh:
+                brut = json.load(fh)
+        except FileNotFoundError:
+            brut = {}
+        except (OSError, ValueError) as e:
+            print(f"[WARN] corrections_etapes : fichier illisible ({e})")
+            brut = {}
+        _CORR_ETAPES = {k: {d: c for d, c in v.items() if isinstance(c, dict) and c.get("source")}
+                        for k, v in brut.items() if not k.startswith("_") and isinstance(v, dict)}
+    return _CORR_ETAPES
+
+
+def _sans_fictifs(res: Dict[str, Any]) -> bool:
+    modif = False
+    for cle, lignes in (res or {}).items():
+        if not isinstance(lignes, list):
+            continue
+        gardees = [r for r in lignes if not (isinstance(r, dict) and _RE_FICTIF.match(str(r.get("rider_id") or "")))]
+        if len(gardees) != len(lignes):
+            res[cle] = gardees
+            modif = True
+    return modif
+
+
+def corriger_fiche(race: Dict[str, Any]) -> bool:
+    """Retire les faux coureurs « Race Cancelled » (étape marquée `cancelled`) et applique corrections_etapes.json, sur
+    place. Idempotent, sans réseau : vaut pour une collecte comme pour une fiche déjà écrite. True si la fiche change."""
+    modif = False
+    for st in race.get("stages") or []:
+        res = st.get("results") or {}
+        if _sans_fictifs(res):
+            modif = True
+            if not res.get("stage"):
+                st["cancelled"] = True
+    if _sans_fictifs(race.get("final") or {}):
+        modif = True
+    riders = race.get("riders") or {}
+    for rid in [r for r in riders if _RE_FICTIF.match(str(r))]:
+        del riders[rid]
+        modif = True
+    table = corrections_etapes().get(str(race.get("id") or "")) or {}
+    for st in race.get("stages") or []:
+        c = table.get(st.get("date") or "")
+        if not c:
+            continue
+        if c.get("type") and st.get("type") != c["type"]:
+            st["type"] = c["type"]
+            modif = True
+        # prologue que la source numérote « Stage 1 » : il devient le prologue et les étapes suivantes reculent d'un rang
+        if c.get("prologue") and st.get("number") == 1:
+            st["number"], st["name"] = 0, "Prologue"
+            for suivante in race["stages"]:
+                if suivante is not st and isinstance(suivante.get("number"), int) and suivante["number"] > 1:
+                    suffixe = suffixe_etape(suivante)
+                    suivante["number"] -= 1
+                    suivante["name"] = f"Étape {suivante['number']}{suffixe}"
+            modif = True
+    return modif
+
+
 def normalize_rows(lignes: List[Dict[str, Any]], cle: str, riders: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Lignes brutes `Results` -> liste de `Row` (SPEC §4.2) ; alimente `riders`. Ordre UCI (SortOrder)."""
     temps = _Temps()
@@ -666,22 +739,156 @@ def _vide(res: Dict[str, List[Any]]) -> bool:
     return not any(res.get(k) for k in res)
 
 
+# --------------------------------------------------------------------------------------------------
+# Catégorie (hommes élite seulement) et championnats / Jeux olympiques : une course par épreuve
+# --------------------------------------------------------------------------------------------------
+
+CATEGORIE_ELITE = "men elite"
+SUFFIXES_EPREUVE = ("", "-clm")     # identifiants possibles d'une compétition de championnat : uci-<cid>, uci-<cid>-clm
+EPREUVES_FR = {"route": "course en ligne", "clm": "contre-la-montre", "ttt": "contre-la-montre par équipes"}
+_EPREUVE_TYPE = {"IRR": "route", "ITT": "clm", "TTT": "ttt"}
+_NOM_AUTRE = re.compile(r"women|female|femme|f[ée]minin|\bdames\b|mixed|mixte|junior|under.?\d\d|\bu\d\d\b|espoir|relay|relais", re.I)
+_NOM_ELITE = re.compile(r"\bmen elite\b|\belite men\b|\bhommes [ée]lite\b", re.I)
+_NOM_HOMMES = re.compile(r"(?<![a-z])men\s*$|\bmen'?s\b", re.I)
+_COMP_TTT = re.compile(r"\bttt\b|\bteam tt\b|par [ée]quipe", re.I)
+_COMP_CLM = re.compile(r"\bitt\b|\btt\b|c\.l\.m|\bclm\b|individual time trial", re.I)
+_CONTINENTS = ((r"europ", "Championnats d'Europe"), (r"afri", "Championnats d'Afrique"), (r"\basia|\basie", "Championnats d'Asie"),
+               (r"oc[ée]ania|oc[ée]anie", "Championnats d'Océanie"), (r"pan.?am", "Championnats panaméricains"))
+
+
+def est_championnat(competition: Dict[str, Any]) -> bool:
+    """Championnat (monde, continent, national) ou Jeux olympiques : DataRide y réunit plusieurs épreuves."""
+    classe = str(competition.get("uci_class") or "").strip()
+    return classe in selection.CHAMPIONNATS_LIBRES or classe == selection.CHAMPIONNAT_NATIONAL
+
+
+def _homme_elite(race: Dict[str, Any]) -> Optional[bool]:
+    """True / False d'après CategoryCode ; sans CategoryCode, d'après un RaceName explicite ; None si on ne sait pas."""
+    categorie = " ".join(str(race.get("CategoryCode") or "").split()).lower()
+    nom = str(race.get("RaceName") or "")
+    if str(race.get("RaceTypeCode") or "").upper() == "TTM":
+        return False                        # relais mixte, quelle que soit la catégorie annoncée
+    if categorie:
+        return categorie == CATEGORIE_ELITE
+    if _NOM_AUTRE.search(nom):
+        return False
+    return True if _NOM_ELITE.search(nom) or _NOM_HOMMES.search(nom) else None
+
+
+def filtrer_categorie(races: List[Dict[str, Any]], nom: str = "") -> List[Dict[str, Any]]:
+    """Course ordinaire : jamais une épreuve féminine ou mixte ; si des étapes « Men Elite » existent, les étapes d'une
+    autre catégorie sont écartées (une course .2U entièrement d'une autre catégorie masculine est gardée)."""
+    def cat(r: Dict[str, Any]) -> str:
+        return " ".join(str(r.get("CategoryCode") or "").split()).lower()
+    gardees = [r for r in races if not (cat(r).startswith("women") or cat(r).startswith("mixed"))]
+    if any(cat(r) == CATEGORIE_ELITE for r in gardees):
+        gardees = [r for r in gardees if cat(r) in ("", CATEGORIE_ELITE)]
+    if len(gardees) != len(races):
+        print(f"[INFO] UCI : {nom} : {len(races) - len(gardees)} épreuve(s) d'une autre catégorie écartée(s)")
+    return gardees
+
+
+def epreuves_championnat(competition: Dict[str, Any], races: List[Dict[str, Any]]) -> List[Tuple[str, str, Dict[str, Any]]]:
+    """[(suffixe, épreuve, Race)] des épreuves hommes élite d'un championnat : course en ligne (identifiant sans suffixe),
+    contre-la-montre individuel (« -clm », sauf compétition consacrée au seul contre-la-montre d'après son nom) ; le
+    contre-la-montre par équipes seulement pour une compétition qui lui est consacrée. Déterminé par la compétition et la
+    ligne seules (jamais par les autres lignes déjà publiées) : les identifiants sont stables en cours de championnat."""
+    nom_comp = str(competition.get("name") or "")
+    comp_ttt = bool(_COMP_TTT.search(nom_comp))
+    comp_clm = not comp_ttt and bool(_COMP_CLM.search(nom_comp))
+    retenues: Dict[str, List[Tuple[str, Dict[str, Any]]]] = {}
+    for r in races:
+        elite = _homme_elite(r)
+        type_code = str(r.get("RaceTypeCode") or "").upper()
+        if elite is None:
+            if len(races) != 1:
+                print(f"[WARN] UCI : {nom_comp} : épreuve sans catégorie ignorée ({r.get('RaceName')!r})")
+                continue
+            elite = True                                   # une seule épreuve dans une compétition hommes élite
+        if not elite:
+            continue
+        epreuve = _EPREUVE_TYPE.get(type_code)
+        if epreuve is None:
+            print(f"[WARN] UCI : {nom_comp} : type d'épreuve {type_code!r} inconnu, ignorée ({r.get('RaceName')!r})")
+            continue
+        if epreuve == "ttt" and not (comp_ttt or len(races) == 1):
+            continue
+        suffixe = "-clm" if epreuve == "clm" and not comp_clm else ""
+        retenues.setdefault(suffixe, []).append((epreuve, r))
+    sortie = []
+    for suffixe in SUFFIXES_EPREUVE:
+        liste = sorted(retenues.get(suffixe) or [], key=lambda x: _date_iso(x[1].get("StartDate")) or "")
+        if not liste:
+            continue
+        if len(liste) > 1:
+            print(f"[WARN] UCI : {nom_comp} : {len(liste)} épreuves hommes élite de même type, la plus récente est gardée")
+        sortie.append((suffixe, liste[-1][0], liste[-1][1]))
+    return sortie
+
+
+def nom_championnat(competition: Dict[str, Any], epreuve: str) -> str:
+    """Nom français et stable d'une épreuve : « Championnats du monde · contre-la-montre ». Famille non reconnue : nom de
+    la source conservé, suivi de l'épreuve."""
+    source = str(competition.get("name") or "")
+    classe = str(competition.get("uci_class") or "").strip()
+    famille = None
+    if classe in ("CM", "WC"):
+        famille = "Championnats du monde"
+    elif classe in ("OG", "JO"):
+        famille = "Jeux olympiques"
+    elif classe == "CN" and competition.get("country") == "FRA":
+        famille = "Championnats de France"
+    elif classe == "CC":
+        famille = next((libelle for motif, libelle in _CONTINENTS if re.search(motif, source, re.I)), None)
+    return f"{famille or source} · {EPREUVES_FR[epreuve]}"
+
+
+def _lire_races(competition: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    cid = competition.get("competition_id")
+    races = _liste_paginee("/iframe/Races/", taille=100, nom=f"uci_races_{cid}", competitionId=cid,
+                           disciplineId=DISCIPLINE_ROUTE)
+    if races is None:
+        print(f"[WARN] UCI : étapes de {competition.get('name') or cid} indisponibles")
+    return races
+
+
+def get_courses(competition: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """Championnat / Jeux olympiques : une entrée par épreuve hommes élite, au format de `get_race`, avec en plus
+    `suffixe`, `epreuve`, `nom` et `date`. None : liste indisponible ou vide (rien à conclure). Liste vide : la
+    compétition n'a explicitement aucune épreuve hommes élite."""
+    races = _lire_races(competition)
+    if not races:
+        return None
+    sortie = []
+    for suffixe, epreuve, race in epreuves_championnat(competition, races):
+        data = _construire(competition, [race], un_jour_force=True)
+        data.update(suffixe=suffixe, epreuve=epreuve, nom=nom_championnat(competition, epreuve),
+                    date=_date_iso(race.get("StartDate")))
+        sortie.append(data)
+    return sortie
+
+
 def get_race(competition: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Races -> Events -> Results d'une compétition. Renvoie
     {"stages", "final", "riders", "race_type", "stages_total": None, "complete"} ou None si Races est indisponible.
     Course d'un jour : une seule étape (number None) dont `results.stage` est le résultat ; `final` désigne alors le
     même dictionnaire de classements. `complete` est False si un classement n'a pas pu être lu (ne pas figer en cache)."""
+    if est_championnat(competition):               # jamais un championnat « par étapes » : la course en ligne d'abord
+        courses = get_courses(competition)
+        return courses[0] if courses else None
+    races = _lire_races(competition)
+    if races is None:
+        return None
+    return _construire(competition, filtrer_categorie(races, competition.get("name") or ""))
+
+
+def _construire(competition: Dict[str, Any], races: List[Dict[str, Any]], un_jour_force: bool = False) -> Dict[str, Any]:
     cid = competition.get("competition_id")
     nom_course = competition.get("name") or str(cid)
-    races = _liste_paginee("/iframe/Races/", taille=100, nom=f"uci_races_{cid}", competitionId=cid,
-                           disciplineId=DISCIPLINE_ROUTE)
-    if races is None:
-        print(f"[WARN] UCI : étapes de {nom_course} indisponibles")
-        return None
     final_rec = [r for r in races if str(r.get("RaceCode") or "").upper() == "F" or
                  str(r.get("RaceName") or "").strip().lower() == "final classification"]
     autres = [r for r in races if r not in final_rec]
-    un_jour = not autres or (len(autres) == 1 and not final_rec and _numero_etape(autres[0].get("RaceName"))[0] is None)
+    un_jour = un_jour_force or not autres or (len(autres) == 1 and not final_rec and _numero_etape(autres[0].get("RaceName"))[0] is None)
     riders: Dict[str, Dict[str, Any]] = {}
     complet = [True]
     ILLISIBLES.clear()
@@ -926,7 +1133,55 @@ def _tests() -> None:
     # le fichier réel est valide : aucune entrée écartée
     reel = charger_corrections(CORRECTIONS_COUREURS)
     assert reel and all(c["source"].startswith("Wikidata Q") for v in reel.values() for c in v.values())
+    _tests_epreuves()
     print("[OK] uci.py : tests locaux réussis")
+
+
+def _tests_epreuves() -> None:
+    def R(cat, typ, i=0, nom="", date="/Date(1700000000000)/"):
+        return {"Id": i, "CategoryCode": cat, "RaceTypeCode": typ, "RaceName": nom, "StartDate": date, "RaceCode": "F"}
+    monde = {"competition_id": 1, "name": "2026 UCI Road World Championships", "uci_class": "CM", "country": "CAN"}
+    races = [R("Women Elite", "IRR", 1), R("Men Elite", "IRR", 2), R("Men Under 23", "ITT", 3), R("Men Elite", "ITT", 4),
+             R("Men Elite", "TTM", 5), R("Mixed Elite", "TTM", 6), R("Women Elite", "ITT", 7), R("Men Elite", "TTT", 8)]
+    assert [(x, e, r["Id"]) for x, e, r in epreuves_championnat(monde, races)] == [("", "route", 2), ("-clm", "clm", 4)]
+    # chrono publié avant la course en ligne : même identifiant
+    assert [(x, e) for x, e, _ in epreuves_championnat(monde, [R("Men Elite", "ITT", 4), R("Women Elite", "ITT", 7)])] == [("-clm", "clm")]
+    # anciennes compétitions consacrées à une épreuve : identifiant sans suffixe
+    for nom, typ, att in [("Championnats du Monde Route UCI / UCI Road World Championships - ME - ITT", "ITT", "clm"),
+                          ("Champ. Continentaux Afrique CLM/African Continental Champ.TT", "ITT", "clm"),
+                          ("Champ. Continentaux d'Afrique CLM par équipe/African Continental Cham. Team TT", "TTT", "ttt"),
+                          ("Jeux Olympiques / Olympic Games ITT", "ITT", "clm")]:
+        got = epreuves_championnat(dict(monde, name=nom), [R("Men Elite", typ)])
+        assert [(x, e) for x, e, _ in got] == [("", att)], (nom, got)
+    # épreuve féminine seule : rien, même unique
+    assert epreuves_championnat(monde, [R("Women Elite", "IRR")]) == []
+    # sans CategoryCode : RaceName explicite, sinon seulement s'il n'y a qu'une épreuve
+    assert [r["Id"] for _, _, r in epreuves_championnat(monde, [R(None, "IRR", 1, "Individual Road Race - Women"),
+                                                              R(None, "IRR", 2, "Individual Road Race - Men")])] == [2]
+    assert epreuves_championnat(monde, [R(None, "IRR", 1, "Road Race"), R(None, "IRR", 2, "Course")]) == []
+    assert len(epreuves_championnat(monde, [R(None, "IRR", 1, "Road Race")])) == 1
+    assert nom_championnat(monde, "clm") == "Championnats du monde · contre-la-montre"
+    assert nom_championnat({"uci_class": "CC", "name": "UEC Road European Championships 2026"}, "route") == "Championnats d'Europe · course en ligne"
+    assert nom_championnat({"uci_class": "CC", "name": "Road Continental Pan-Am Championships"}, "route") == "Championnats panaméricains · course en ligne"
+    assert nom_championnat({"uci_class": "CC", "name": "Jeux inconnus"}, "route") == "Jeux inconnus · course en ligne"
+    # course ordinaire : jamais une étape d'une autre catégorie
+    ord_ = [R("Men Elite", "IRR", 1), R("Women Elite", "IRR", 2), R("Men Under 23", "IRR", 3)]
+    assert [r["Id"] for r in filtrer_categorie(ord_)] == [1]
+    assert [r["Id"] for r in filtrer_categorie([R("Men Under 23", "IRR", 3), R("Women Elite", "IRR", 2)])] == [3]
+    # annulation et corrections d'étapes
+    global _CORR_ETAPES
+    avant, _CORR_ETAPES = _CORR_ETAPES, {"uci-9": {"2026-01-01": {"prologue": True, "type": "itt", "source": "s"}}}
+    try:
+        fiche = {"id": "uci-9", "riders": {"race-cancelled": {"is_french": True}, "a": {}}, "stages": [
+            {"number": 1, "name": "Étape 1", "date": "2026-01-01", "type": "road", "results": {"stage": [{"rider_id": "a", "rank": 1}]}},
+            {"number": 2, "name": "Étape 2", "date": "2026-01-02", "type": "road", "results": {"stage": [{"rider_id": "race-cancelled"}], "gc": [{"rider_id": "a", "rank": 1}]}},
+            {"number": 3, "name": "Étape 3b", "date": "2026-01-03", "type": "road", "results": {"stage": [{"rider_id": "a", "rank": 1}]}}]}
+        assert corriger_fiche(fiche) and not corriger_fiche(fiche)
+        assert [(s["number"], s["name"], s["type"], s.get("cancelled", False)) for s in fiche["stages"]] == [
+            (0, "Prologue", "itt", False), (1, "Étape 1", "road", True), (2, "Étape 2b", "road", False)]
+        assert list(fiche["riders"]) == ["a"] and fiche["stages"][1]["results"]["stage"] == []
+    finally:
+        _CORR_ETAPES = avant
 
 
 if __name__ == "__main__":

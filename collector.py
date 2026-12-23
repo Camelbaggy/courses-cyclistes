@@ -345,6 +345,14 @@ def _main_classif(stage: Dict, race_type: str) -> List[Dict]:
     return (stage.get("results") or {}).get("stage") or []
 
 
+def _derniere_disputee(race: Dict) -> int:
+    """Indice de la dernière étape non annulée (la dernière si toutes le sont)."""
+    for i in range(len(race["stages"]) - 1, -1, -1):
+        if not race["stages"][i].get("cancelled"):
+            return i
+    return len(race["stages"]) - 1
+
+
 def _gc_after(race: Dict, idx: int) -> List[Dict]:
     """Général après l'étape idx ; pour la dernière étape d'une course terminée, repli sur le final."""
     gc = ((race["stages"][idx].get("results") or {}).get("gc")) or []
@@ -395,7 +403,7 @@ def _gc_vainqueur(race: Dict, finished: bool) -> List[Dict]:
         fin = ((race.get("final") or {}).get("gc")) or []
         if _first(fin):
             return fin
-    return _gc_after(race, len(race["stages"]) - 1)
+    return _gc_after(race, _derniere_disputee(race))
 
 
 def _vainqueur_etapes(race: Dict, finished: bool) -> Tuple[Optional[Dict], Optional[Dict], Optional[Dict]]:
@@ -460,18 +468,20 @@ def _stories(race: Dict, idx: int, aso_ref: Optional[Dict], cn_items: List[Dict]
         txt = aso.get_story(aso_ref, st.get("number"))
         if txt:
             out.append(txt)
+    nom = race.get("source_name") or race["name"]       # les récits emploient le nom de la source, pas le nom français
     if race.get("country") == "FRA" and race["category"] not in ("WT",):
-        txt = directvelo.find_story(race["name"], st.get("date"))
+        txt = directvelo.find_story(nom, st.get("date"))
         if txt:
             out.append(txt)
-    txt = cyclingnews.find_story(cn_items, race["name"], st.get("date"), st.get("number"))
+    txt = cyclingnews.find_story(cn_items, nom, st.get("date"), st.get("number"))
     if txt:
         out.append(txt)
     return out
 
 
 def collect_race(comp: Dict, category: str, reason: str, previous: Optional[Dict], today: dt.date,
-                 cn_items: List[Dict], fetched: Optional[Dict] = None, archive: bool = False) -> Optional[Dict]:
+                 cn_items: List[Dict], fetched: Optional[Dict] = None, archive: bool = False,
+                 suffixe: str = "") -> Optional[Dict]:
     """`archive` : saison passée (mode archives) : ni ASO, ni récits, ni Gemini ; résumé de repli déterministe."""
     data = fetched if fetched is not None else uci.get_race(comp)
     if not data or not data.get("stages"):
@@ -479,7 +489,7 @@ def collect_race(comp: Dict, category: str, reason: str, previous: Optional[Dict
         return previous
     race_type = data.get("race_type") or ("one_day" if len(data["stages"]) == 1 else "stage_race")
     race = {
-        "id": f"uci-{comp['competition_id']}", "name": comp["name"], "country": comp.get("country"),
+        "id": f"uci-{comp['competition_id']}{suffixe}", "name": comp["name"], "country": comp.get("country"),
         "flag": comp.get("flag"), "uci_class": comp.get("uci_class"), "category": category,
         "race_type": race_type,
         "start_date": comp.get("start_date"), "end_date": comp.get("end_date"),
@@ -489,6 +499,9 @@ def collect_race(comp: Dict, category: str, reason: str, previous: Optional[Dict
         "final": None if race_type == "one_day" else data.get("final"),
         "riders": data.get("riders") or {}, "_complete": data.get("complete", True),
     }
+    if comp.get("source_name"):
+        race["source_name"] = comp["source_name"]
+    uci.corriger_fiche(race)       # étapes annulées, corrections documentées (avant tout calcul)
     aso_ref = None if archive else aso.match_race(race["name"], race["start_date"])
     prev_stages = {uci.ref_etape(s): s for s in (previous or {}).get("stages") or []}
     for idx, st in enumerate(race["stages"]):
@@ -518,7 +531,7 @@ def collect_race(comp: Dict, category: str, reason: str, previous: Optional[Dict
                 and _stage_fingerprint(old) == _stage_fingerprint(st):
             st["ai_summary"], st["summary_source"] = old["ai_summary"], old.get("summary_source")
             continue
-        if _is_recent(st, today, AI_DAYS):
+        if _is_recent(st, today, AI_DAYS) and not st.get("cancelled"):
             stories = _stories(race, idx, aso_ref, cn_items)
             txt, src = agents_flash.summarize_stage(race, idx, stories)
         else:
@@ -539,6 +552,121 @@ def _needs_refresh(comp: Dict, previous: Optional[Dict], today: dt.date) -> bool
     end = _date(comp.get("end_date"))
     return (end is None or (today - end).days <= REFRESH_DAYS or previous.get("status") != "finished"
             or previous.get("_complete") is False)
+
+
+# --------------------------------------------------------------------------- championnats et Jeux olympiques
+
+# Version de la règle « une course hommes élite par épreuve » ; marque `_champ_v` des fiches de championnat écrites.
+CHAMP_VERSION = 1
+
+
+def ids_championnat(competition_id: Any) -> List[str]:
+    return [f"uci-{competition_id}{x}" for x in uci.SUFFIXES_EPREUVE]
+
+
+def champ_a_jour(fiche: Dict) -> bool:
+    return (fiche.get("_champ_v") or 0) >= CHAMP_VERSION and fiche.get("_complete") is not False
+
+
+def collecter_championnat(comp: Dict, category: str, reason: str, anciennes: Dict[str, Dict], today: dt.date,
+                          cn_items: List[Dict], archive: bool = False) -> Optional[Tuple[Dict[str, Dict], List[str]]]:
+    """({identifiant: fiche}, identifiants à retirer) des épreuves hommes élite ; None si la source ne répond pas.
+    `anciennes` : fiches existantes de la compétition. Seule une fiche écrite par l'ancienne règle (sans `_champ_v`) peut
+    être retirée, et seulement si toutes les épreuves retenues ont été lues."""
+    datas = uci.get_courses(comp)
+    if datas is None:
+        return None
+    nouvelles: Dict[str, Dict] = {}
+    echec = False
+    for data in datas:
+        rid = f"uci-{comp['competition_id']}{data['suffixe']}"
+        if not data.get("complete", True):          # une lecture a échoué : on ne retire rien
+            echec = True
+        if not data.get("stages"):
+            continue
+        variante = dict(comp, name=data["nom"], source_name=comp.get("source_name") or comp.get("name"),
+                        start_date=data.get("date") or comp.get("start_date"), end_date=data.get("date") or comp.get("end_date"))
+        race = collect_race(variante, category, reason, anciennes.get(rid), today, cn_items, data, archive=archive,
+                            suffixe=data["suffixe"])
+        if race:
+            race["_champ_v"] = CHAMP_VERSION
+            nouvelles[rid] = race
+    retirer = [] if echec else [i for i, f in anciennes.items() if i not in nouvelles and not f.get("_champ_v")]
+    return nouvelles, retirer
+
+
+def _fiches_championnat(rdir: str, competition_id: Any) -> Dict[str, Dict]:
+    fiches = {i: _load(os.path.join(rdir, f"{i}.json"), None) for i in ids_championnat(competition_id)}
+    return {i: f for i, f in fiches.items() if isinstance(f, dict)}
+
+
+def _championnat_en_archive(comp: Dict, category: str, reason: str, annee: int, rdir: str, today: dt.date) -> bool:
+    """Collecte d'un championnat dans un dossier d'archive (fiches compactées, anciennes fiches fautives retirées).
+    False : la source n'a pas répondu (les fiches existantes sont conservées)."""
+    res = collecter_championnat(comp, category, reason, _fiches_championnat(rdir, comp["competition_id"]), today, [],
+                                archive=True)
+    if res is None:
+        return False
+    nouvelles, retirer = res
+    for rid, race in nouvelles.items():
+        race["season"] = annee
+        race["_temps_v"] = TEMPS_VERSION
+        _dump(os.path.join(rdir, f"{rid}.json"), compact_race(race))
+    for rid in retirer:
+        os.remove(os.path.join(rdir, f"{rid}.json"))
+        print(f"[CHAMPIONNATS] {annee} : {rid} retirée (aucune épreuve hommes élite à cet identifiant)")
+    return True
+
+
+def championnats_a_reprendre(rdir: str, only: str = "") -> List[Dict]:
+    """Une fiche par compétition de championnat d'un dossier à recollecter : écrite par l'ancienne règle, ou temps
+    manquants. Les plus récentes d'abord."""
+    fiches: Dict[str, Dict] = {}
+    for r in charger_courses_archive(os.path.dirname(rdir)):
+        if not (uci.est_championnat(r) and comp_depuis_fiche(r)):
+            continue
+        if only and only.lower() not in str(r.get("source_name") or r.get("name") or "").lower():
+            continue
+        if (r.get("_champ_v") or 0) < CHAMP_VERSION or archive_a_recollecter(r):
+            fiches.setdefault(str(comp_depuis_fiche(r)["competition_id"]), r)
+    return sorted(fiches.values(), key=lambda r: r.get("start_date") or "", reverse=True)
+
+
+# --------------------------------------------------------------------------- corrections des fiches écrites (sans réseau)
+
+def _corriger_existante(race: Dict, today: dt.date) -> bool:
+    """Étapes annulées et corrections_etapes.json sur une fiche déjà écrite : recalcule vainqueur, Français et résumés
+    automatiques. True si la fiche change (idempotent)."""
+    if not uci.corriger_fiche(race):
+        return False
+    finalize_race(race, today)
+    for idx, st in enumerate(race.get("stages") or []):
+        if st.get("summary_source") != "gemini" or st.get("cancelled"):
+            txt = agents_flash.build_fallback_summary(race, idx)
+            st["ai_summary"], st["summary_source"] = (txt, "fallback") if txt else (None, None)
+    return True
+
+
+def corriger_dossier(rdir: str, today: dt.date, compacter: bool = False) -> int:
+    n = 0
+    if os.path.isdir(rdir):
+        for f in sorted(os.listdir(rdir)):
+            r = _load(os.path.join(rdir, f), None) if f.endswith(".json") else None
+            if isinstance(r, dict) and r.get("stages") and _corriger_existante(r, today):
+                _dump(os.path.join(rdir, f), compact_race(r) if compacter else r)
+                print(f"[CORRECTIONS] {f[:-5]} : {r.get('name')}")
+                n += 1
+    return n
+
+
+def reconstruire_saison_archive(dossier: str, annee: int) -> None:
+    """index.json et riders.json d'une saison close recalculés d'après ses fiches et son ranking.json (sans classement relu)."""
+    courses = charger_courses_archive(dossier)
+    idx = build_index(courses, annee, [], None)
+    idx["archive"], idx["complete"] = True, True
+    _dump_if_changed(os.path.join(dossier, "index.json"), idx)
+    fiches = riders.build_riders(courses, _load(os.path.join(dossier, "ranking.json"), None), now=_fin_de_saison(annee), season=annee)
+    _dump_if_changed(os.path.join(dossier, "riders.json"), fiches, ignore=())
 
 
 # --------------------------------------------------------------------------- index
@@ -607,6 +735,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
     def over_budget() -> bool:
         return bool(budget_min) and (time.monotonic() - t0) / 60 > budget_min
     os.makedirs(RACES_DIR, exist_ok=True)
+    corriger_dossier(RACES_DIR, today)
     state = _load(os.path.join(DATA_DIR, "state.json"), {})
     notified = set(state.get("notified") or [])
     top10_cache = state.get("top10_checked") or {}   # competition_id -> bool (courses terminées seulement)
@@ -660,7 +789,36 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
             picked = [p for p in picked if only.lower() in p[0]["name"].lower()]
         print(f"[SELECTION] {y} : {len(picked)} courses retenues d'office")
 
+        def nouveautes(race: Dict) -> None:
+            publication.noter_etapes(race, notified, attente, today)   # notifiée seulement après envoi réussi
+
+        def handle_championnat(comp: Dict, category: str, reason: str) -> None:
+            anciennes = _fiches_championnat(RACES_DIR, comp["competition_id"])
+            if anciennes and all(champ_a_jour(f) and not _needs_refresh(comp, f, today) for f in anciennes.values()):
+                for rid, f in anciennes.items():
+                    if (f.get("category"), f.get("selection_reason"), f.get("season")) != (category, reason, y):
+                        f["category"], f["selection_reason"], f["season"] = category, reason, y
+                        _dump(race_path(rid), f)
+                    races[rid] = f
+                return
+            print(f"[COURSE] {comp['name']} ({comp.get('uci_class')}, {comp.get('start_date')})")
+            res = collecter_championnat(comp, category, reason, anciennes, today, cn_items)
+            nouvelles, retirer = res if res is not None else ({}, [])
+            for rid in retirer:
+                os.remove(race_path(rid))
+                print(f"[CHAMPIONNATS] {rid} retirée (aucune épreuve hommes élite à cet identifiant)")
+            for rid, f in anciennes.items():
+                if rid not in retirer and rid not in nouvelles:
+                    races[rid] = f
+            for rid, race in nouvelles.items():
+                race["season"] = y
+                races[rid] = race
+                _dump(race_path(rid), race)
+                nouveautes(race)
+
         def handle(comp: Dict, category: str, reason: str, fetched: Optional[Dict] = None) -> None:
+            if uci.est_championnat(comp):
+                return handle_championnat(comp, category, reason)
             rid = f"uci-{comp['competition_id']}"
             previous = _load(race_path(rid), None)
             if fetched is None and not _needs_refresh(comp, previous, today):
@@ -677,7 +835,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
             race["season"] = y
             races[rid] = race
             _dump(race_path(rid), race)
-            publication.noter_etapes(race, notified, attente, today)   # notifiée seulement après envoi réussi
+            nouveautes(race)
 
         # les plus récentes d'abord : ce sont elles qui comptent si le budget de temps est atteint
         picked.sort(key=lambda p: p[0].get("start_date") or "", reverse=True)
@@ -1482,10 +1640,10 @@ def reviser_vainqueurs_saison(rdir: str, dossier_index: str, annee: int, only: s
 
 def comp_depuis_fiche(fiche: Dict) -> Optional[Dict]:
     """Description de compétition (celle de `uci.list_competitions`) reconstituée depuis une fiche d'archive."""
-    cid = str(fiche.get("id") or "").replace("uci-", "", 1)
-    if not cid.isdigit():
+    m = re.fullmatch(r"uci-(\d+)(-clm)?", str(fiche.get("id") or ""))
+    if not m:
         return None
-    return {"competition_id": int(cid), "name": fiche.get("name"), "country": fiche.get("country"),
+    return {"competition_id": int(m.group(1)), "name": fiche.get("source_name") or fiche.get("name"), "country": fiche.get("country"),
             "flag": fiche.get("flag"), "uci_class": fiche.get("uci_class"),
             "start_date": fiche.get("start_date"), "end_date": fiche.get("end_date")}
 
@@ -1532,7 +1690,26 @@ def run_archive(years: List[int], today: Optional[dt.date] = None, budget_min: f
                     continue
                 relire_classement(annee, dossier, spath, state)
             reviser_vainqueurs_saison(rdir, dossier, annee, only)    # local, sans requête, idempotent
-            a_reviser = a_reviser_saison(rdir, only)
+            modifiees = corriger_dossier(rdir, today, compacter=True)  # local aussi
+            for fiche in championnats_a_reprendre(rdir, only):
+                if over_budget():
+                    stopped = True
+                    break
+                comp = comp_depuis_fiche(fiche)
+                print(f"[ARCHIVES] {annee} · {comp['name']} : championnat à reprendre (une course par épreuve)")
+                count += 1
+                if _championnat_en_archive(comp, fiche.get("category"), fiche.get("selection_reason"), annee, rdir, today):
+                    modifiees += 1
+                else:
+                    print(f"[WARN] [ARCHIVES] {annee} · {comp['name']} : source indisponible, fiches conservées")
+                if max_races and count >= max_races:
+                    limite = True
+                    break
+            if modifiees:
+                reconstruire_saison_archive(dossier, annee)
+            if stopped or limite:
+                continue
+            a_reviser = [f for f in a_reviser_saison(rdir, only) if not uci.est_championnat(f)]
             if not a_reviser:
                 print(f"[ARCHIVES] {annee} : déjà complète, rien à réviser")
                 continue
@@ -1593,6 +1770,20 @@ def run_archive(years: List[int], today: Optional[dt.date] = None, budget_min: f
             if over_budget():
                 stopped = True
                 break
+            if uci.est_championnat(comp):
+                anciennes = _fiches_championnat(rdir, comp["competition_id"])
+                if anciennes and all(champ_a_jour(f) and not archive_a_recollecter(f) for f in anciennes.values()):
+                    continue
+                print(f"[COURSE] {annee} · {comp['name']} ({comp.get('uci_class')}, {comp.get('start_date')})")
+                if _championnat_en_archive(comp, category, reason, annee, rdir, today):
+                    collectees += 1
+                else:
+                    echecs += 1
+                count += 1
+                if max_races and count >= max_races:
+                    limite = True
+                    break
+                continue
             existant = _load(os.path.join(rdir, f"uci-{comp['competition_id']}.json"), None)
             if existant is not None and existant.get("_complete") is not False:
                 if not archive_a_recollecter(existant):
@@ -2342,7 +2533,62 @@ def _tests() -> None:
     _tests_classements()
     _tests_classements_fin_calendrier()
     _tests_editions()
+    _tests_championnats()
     print("[OK] collector.py : tests locaux réussis")
+
+
+def _tests_championnats() -> None:
+    """Championnat réuni par DataRide (réponses simulées) : une fiche par épreuve hommes élite, ancienne fiche féminine
+    reprise une fois, retirée si la compétition n'a aucune épreuve hommes."""
+    import tempfile
+
+    def race(i, cat, typ):
+        return {"Id": i, "CategoryCode": cat, "RaceTypeCode": typ, "RaceCode": "F", "RaceName": cat,
+                "StartDate": "/Date(1727697600000)/"}
+
+    def ligne(prenom, nom, rang, temps):
+        return {"DisplayName": f"{nom.upper()} {prenom}", "IndividualDisplayName": f"{nom.upper()} {prenom}",
+                "FirstName": prenom, "LastName": nom, "NationName": "BEL", "NationFullName": "Belgium",
+                "Rank": rang, "SortOrder": rang, "ResultValue": temps, "BirthDate": "/Date(946684800000)/"}
+
+    vainqueurs = {2: ("Remco", "Evenepoel"), 3: ("Femme", "Deux"), 4: ("Tadej", "Pogacar")}
+
+    def faux_post(chemin, form, nom=""):
+        d = dict(form) if not isinstance(form, str) else {}
+        if "Races" in chemin:
+            lignes = [race(3, "Women Elite", "IRR"), race(2, "Men Elite", "ITT"), race(4, "Men Elite", "IRR")]
+            if d.get("competitionId") == 6:
+                lignes = [race(3, "Women Elite", "IRR")]
+            return {"data": lignes, "total": len(lignes)}
+        if "Events" in chemin:
+            return [{"EventId": int(d["raceId"]), "EventName": "Stage Classification"}]
+        eid = int(d.get("eventId") or 0)
+        return {"data": [ligne(*vainqueurs[eid], 1, "1:00:00")], "total": 1}
+
+    vrai_post = uci._post
+    uci._post = faux_post
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            rdir = os.path.join(tmp, "races")
+            os.makedirs(rdir)
+            ancienne = {"id": "uci-5", "name": "World Championships", "uci_class": "CM", "country": "CHE",
+                        "category": "Champ.", "selection_reason": "championnat", "start_date": "2024-09-29",
+                        "end_date": "2024-09-29", "race_type": "one_day", "season": 2024, "stages": []}
+            _dump(os.path.join(rdir, "uci-5.json"), ancienne)
+            _dump(os.path.join(rdir, "uci-6.json"), dict(ancienne, id="uci-6"))
+            a_faire = championnats_a_reprendre(rdir)
+            assert [r["id"] for r in a_faire] == ["uci-5", "uci-6"], a_faire
+            for r in a_faire:
+                assert _championnat_en_archive(comp_depuis_fiche(r), "Champ.", "championnat", 2024, rdir, dt.date(2026, 1, 1))
+            assert sorted(os.listdir(rdir)) == ["uci-5-clm.json", "uci-5.json"], os.listdir(rdir)
+            route, clm = (_load(os.path.join(rdir, f), None) for f in ("uci-5.json", "uci-5-clm.json"))
+            assert route["name"] == "Championnats du monde · course en ligne" and route["winner"]["name"] == "Tadej Pogacar", route
+            assert clm["name"] == "Championnats du monde · contre-la-montre" and clm["winner"]["name"] == "Remco Evenepoel", clm
+            assert route["source_name"] == "World Championships" and comp_depuis_fiche(clm)["competition_id"] == 5
+            assert cle_edition(route["name"], "CHE") != cle_edition(clm["name"], "CHE")
+            assert championnats_a_reprendre(rdir) == []          # une seule fois
+    finally:
+        uci._post = vrai_post
 
 
 if __name__ == "__main__":
