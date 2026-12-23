@@ -469,6 +469,62 @@ def corriger_fiche(race: Dict[str, Any]) -> bool:
     return modif
 
 
+# --------------------------------------------------------------------------------------------------
+# Contre-la-montre par équipes : le résultat appartient à l'ÉQUIPE
+# --------------------------------------------------------------------------------------------------
+
+def est_ttt(etape: Optional[Dict[str, Any]]) -> bool:
+    return (etape or {}).get("type") == "ttt"
+
+
+def podium_ttt(lignes: Optional[List[Dict[str, Any]]], riders: Dict[str, Dict[str, Any]], n: int = 3) -> List[Dict[str, Any]]:
+    """[{"rank", "equipe": {name, equipe: True, …} ou None}] des `n` premières équipes. DataRide ne classe qu'une ligne par
+    équipe. Les lignes de l'équipe sont la ligne classée et celles, sans rang, qui la suivent avec LE MÊME temps (souvent sans
+    libellé). Sans temps (anciennes saisons), les lignes sans rang mêlent toutes les équipes : seule la ligne classée compte.
+    Aucun libellé, ou deux libellés différents : équipe indéterminable (None), jamais devinée. Nationalité
+    seulement pour la sélection dont le libellé est « France » (aucune autre donnée ne la porte)."""
+    groupes: Dict[int, List[str]] = {}
+    rang, temps = None, None
+    for r in lignes or []:
+        if r.get("status"):
+            rang = None
+            continue
+        if r.get("rank"):
+            rang, temps = r["rank"], r.get("time_s")
+        elif temps is None or r.get("time_s") != temps:
+            rang = None
+        if rang and rang <= n:
+            label = (riders.get(r.get("rider_id")) or {}).get("team")
+            groupes.setdefault(rang, []).append(" ".join(str(label or "").split()))
+    sortie = []
+    for rang in sorted(groupes):
+        noms: Dict[str, str] = {}
+        for label in groupes[rang]:
+            if label:
+                noms.setdefault(netutil.normalize(label), label)
+        equipe = None
+        if len(noms) == 1:
+            cle, nom = next(iter(noms.items()))
+            equipe = {"name": nom, "equipe": True}
+            if cle == "france":
+                equipe.update(nationality="FRA", flag="fr", is_french=True)
+        sortie.append({"rank": rang, "equipe": equipe})
+    return sortie
+
+
+def vainqueur_ttt(lignes: Optional[List[Dict[str, Any]]], riders: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Équipe de rang 1 (objet `winner` sans identifiant de coureur), None si indéterminable."""
+    p = podium_ttt(lignes, riders, 1)
+    return p[0]["equipe"] if p else None
+
+
+def meilleure_equipe_fr_ttt(lignes: Optional[List[Dict[str, Any]]], riders: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    for p in podium_ttt(lignes, riders, 10 ** 6):
+        if (p["equipe"] or {}).get("is_french"):
+            return p
+    return None
+
+
 def normalize_rows(lignes: List[Dict[str, Any]], cle: str, riders: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Lignes brutes `Results` -> liste de `Row` (SPEC §4.2) ; alimente `riders`. Ordre UCI (SortOrder)."""
     temps = _Temps()
@@ -1168,6 +1224,16 @@ def _tests_epreuves() -> None:
     ord_ = [R("Men Elite", "IRR", 1), R("Women Elite", "IRR", 2), R("Men Under 23", "IRR", 3)]
     assert [r["Id"] for r in filtrer_categorie(ord_)] == [1]
     assert [r["Id"] for r in filtrer_categorie([R("Men Under 23", "IRR", 3), R("Women Elite", "IRR", 2)])] == [3]
+    # chrono par équipes : libellé des seules lignes prouvées de l'équipe
+    ref = {"a": {"team": "Une"}, "b": {"team": "Deux"}, "c": {"team": None}, "d": {"team": "France"}}
+    L = lambda rid, rang, t=None: {"rider_id": rid, "rank": rang, "time_s": t}
+    assert vainqueur_ttt([L("a", 1), L("b", None)], ref)["name"] == "Une"             # sans temps : la ligne classée seule
+    assert vainqueur_ttt([L("a", 1, 60), L("c", None, 60), L("b", None, 75)], ref)["name"] == "Une"
+    assert vainqueur_ttt([L("a", 1, 60), L("b", None, 60)], ref) is None              # contradiction
+    assert vainqueur_ttt([L("c", 1, 60), L("c", None, 60)], ref) is None              # aucun libellé
+    assert vainqueur_ttt([L("c", 1, 60), L("b", None, 60)], ref)["name"] == "Deux"
+    assert meilleure_equipe_fr_ttt([L("b", 2), L("d", 3)], ref)["rank"] == 3
+
     # annulation et corrections d'étapes
     global _CORR_ETAPES
     avant, _CORR_ETAPES = _CORR_ETAPES, {"uci-9": {"2026-01-01": {"prologue": True, "type": "itt", "source": "s"}}}

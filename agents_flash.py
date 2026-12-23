@@ -27,6 +27,8 @@ import urllib.request
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
+import uci
+
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 FALLBACK_MODELS = ["gemini-flash-latest", "gemini-2.5-flash"]
@@ -291,15 +293,25 @@ def stage_facts(race: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
         else:
             other_out.append((row, rd))
     # un Français favori n'est listé qu'une fois (côté Français) : on garde son rang pour la mention
+    ttt = uci.est_ttt(stage)
+    best_fr_stage = _best_french(race, res.get("stage") or [])
+    equipes: List[Dict[str, Any]] = []
+    winner = _rider(race, ranked[0].get("rider_id"))
+    if ttt:     # le résultat appartient aux équipes
+        equipes = uci.podium_ttt(res.get("stage"), race.get("riders") or {}, 10)
+        winner = (equipes[0]["equipe"] if equipes and equipes[0]["rank"] == 1 else None) or {}
+        fr = uci.meilleure_equipe_fr_ttt(res.get("stage"), race.get("riders") or {})
+        best_fr_stage = ({"rank": fr["rank"], "gap_s": next((r.get("gap_s") for r in ranked if r["rank"] == fr["rank"]), None)},
+                         fr["equipe"]) if fr else None
     return {
-        "stage": stage, "one_day": one_day, "idx": idx,
-        "ranked": ranked, "winner_row": ranked[0], "winner": _rider(race, ranked[0].get("rider_id")),
+        "stage": stage, "one_day": one_day, "idx": idx, "ttt": ttt, "equipes": equipes,
+        "ranked": ranked, "winner_row": ranked[0], "winner": winner,
         "gc": gc, "prev_gc": prev_gc, "leader_row": leader_row,
         "leader": _rider(race, leader_row.get("rider_id")) if leader_row else None,
         "prev_leader": _rider(race, prev_leader_row.get("rider_id")) if prev_leader_row else None,
         "leader_changed": leader_changed, "first_gc": bool(gc) and not prev_gc,
         "favorites": favorites,
-        "best_fr_stage": _best_french(race, res.get("stage") or []),
+        "best_fr_stage": best_fr_stage,
         "best_fr_gc": _best_french(race, gc),
         "french_out": french_out, "fav_out": fav_out, "other_out": other_out,
         "is_last": (not one_day and idx == len(race.get("stages") or []) - 1 and race.get("status") == "finished"),
@@ -345,6 +357,20 @@ def _rows_lines(race: Dict[str, Any], rows: List[Dict[str, Any]], limit: int = 1
         lines.append(f"{row['rank']}. {_who(r)}" + (f" — {tail}" if tail else "")
                      + (" [FRANÇAIS]" if _is_french(r) else ""))
     return lines
+
+
+def _lignes_equipes(facts: Dict[str, Any]) -> List[str]:
+    """Classement d'un contre-la-montre par équipes pour le dossier : des équipes, jamais un coureur."""
+    lignes = []
+    par_rang = {r["rank"]: r for r in facts["ranked"]}
+    for p in facts["equipes"]:
+        if not p["equipe"]:
+            continue
+        row = par_rang.get(p["rank"]) or {}
+        t = fmt_time(row.get("time_s")) if p["rank"] == 1 else ""
+        tail = f"temps {t}" if t else ("" if p["rank"] == 1 else _at(row.get("gap_s")))
+        lignes.append(f"{p['rank']}. {p['equipe']['name']}" + (f" — {tail}" if tail else ""))
+    return lignes
 
 
 def build_stage_dossier(race: Dict[str, Any], stage_index: int, stories: List[str]) -> str:
@@ -421,8 +447,13 @@ def build_stage_dossier(race: Dict[str, Any], stage_index: int, stories: List[st
         w, wr = facts["winner"], facts["winner_row"]
         L.append("")
         L.append("CLASSEMENT DE L'ÉTAPE (top 10)" if not one_day else "CLASSEMENT DE LA COURSE (top 10)")
-        L += _rows_lines(race, stage["results"]["stage"])
-        L.append(f"Vainqueur : {w.get('name')}" + (" [FRANÇAIS]" if _is_french(w) else ""))
+        if facts["ttt"]:
+            L += _lignes_equipes(facts)
+            if w:
+                L.append(f"Équipe victorieuse : {w['name']}" + (" [FRANÇAISE]" if _is_french(w) else ""))
+        else:
+            L += _rows_lines(race, stage["results"]["stage"])
+            L.append(f"Vainqueur : {w.get('name')}" + (" [FRANÇAIS]" if _is_french(w) else ""))
 
         if not one_day:
             L.append("")
@@ -628,10 +659,15 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     t = fmt_duree(f["winner_row"].get("time_s"))
     kind = STAGE_TYPE_FR.get(stage.get("type")) if stage.get("type") in ("itt", "ttt") else None
     head = race_name if one_day else f"{race_name}, {_lc_first(_stage_label(stage))}"
-    s1 = f"{head} : {w['name']} s'impose"
+    s1 = f"{head} : {w.get('name')} " + ("remporte" if f["ttt"] else "s'impose")
+    if f["ttt"]:
+        s1 = f"{s1} le contre-la-montre par équipes" if w else f"{head} : contre-la-montre par équipes"
+        kind = None
+        if not w:
+            t = ""
     if kind:
         s1 += f" dans ce {kind}"
-    if not one_day and stage.get("start") and stage.get("finish") and stage["start"] != stage["finish"]:
+    if w and not one_day and stage.get("start") and stage.get("finish") and stage["start"] != stage["finish"]:
         s1 += f" entre {stage['start']} et {stage['finish']}"
     if t:
         s1 += f", en {t}"
@@ -640,7 +676,15 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
 
     # 2. derrière le vainqueur
     behind = []
-    for row in ranked[1:3]:
+    if f["ttt"] and w:
+        for p in f["equipes"][1:3]:
+            row = next((r for r in ranked if r["rank"] == p["rank"]), None)
+            if p["equipe"] and row and row.get("gap_s") is not None:
+                behind.append(f"{p['equipe']['name']} ({_at(row['gap_s'])})")
+        if behind:
+            sentences.append(f"L'équipe devance {' puis '.join(behind)}.")
+        behind = []
+    for row in [] if f["ttt"] else ranked[1:3]:
         r = _rider(race, row.get("rider_id"))
         behind.append(f"{r['name']} ({_at(row.get('gap_s'))})")
     if behind and all(r.get("gap_s") == 0 for r in ranked[1:3]):
@@ -677,7 +721,13 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
     # 4. Français
     fs, fg = f["best_fr_stage"], f["best_fr_gc"]
     fr_bits: List[str] = []
-    if fs and fg and fs[1].get("id") == fg[1].get("id") and fs[0]["rank"] == 1 and fg[0]["rank"] == 1:
+    if f["ttt"]:
+        if fg:
+            rg, r = fg
+            fr_bits.append(f"Côté français, {r['name']} est {_ord(rg['rank'])} du général"
+                           f"{'' if rg['rank'] == 1 else ' (' + _at(rg.get('gap_s')) + ')'}")
+        fs = None
+    elif fs and fg and fs[1].get("id") == fg[1].get("id") and fs[0]["rank"] == 1 and fg[0]["rank"] == 1:
         pass  # vainqueur et leader français : déjà dit plus haut, pas de redite
     elif fs and fg and fs[1].get("id") == fg[1].get("id") and fs[0]["rank"] == 1:
         rg, r = fg
@@ -697,7 +747,7 @@ def build_fallback_summary(race: Dict[str, Any], stage_index: int) -> str:
             rg, r = fg
             fr_bits.append(f"{'Au général, ' if fr_bits else 'Côté français, '}{r['name']} est {_ord(rg['rank'])}"
                            f"{'' if rg['rank'] == 1 else ' (' + _at(rg.get('gap_s')) + ')'}")
-    if not fr_bits and not _is_french(w) and not fs:
+    if not f["ttt"] and not fr_bits and not _is_french(w) and not fs:
         fr_bits.append("Aucun Français n'est classé dans l'étape" if not one_day else "Aucun Français n'est classé")
     if fr_bits:
         sentences.append(". ".join(fr_bits) + ".")
@@ -788,21 +838,29 @@ def _notif_entry(race: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
     else:
         head = f"{name}, {_lc_first(_stage_label(stage))}"
         short = head
-    fs = f["best_fr_stage"]
+    fs = None if f["ttt"] else f["best_fr_stage"]
     fr = ""
     if fs and not _is_french(f["winner"]):
         fr = f"meilleur Français : {fs[1]['name']} ({_ord(fs[0]['rank'])})"
     lead = ""
     if f["leader"]:
-        same = f["leader"]["id"] == f["winner"]["id"]
+        same = not f["ttt"] and f["leader"]["id"] == f["winner"]["id"]
         if f["is_last"]:
             lead = "remporte aussi le général" if same else f"vainqueur final : {f['leader']['name']}"
         elif f["leader_changed"] or f["first_gc"]:
             lead = "prend la tête du général" if same else f"nouveau leader : {f['leader']['name']}"
         else:
             lead = "reste leader" if same else f"leader : {f['leader']['name']}"
-    return {"head": head, "winner": f["winner"]["name"], "french": fr, "lead": lead, "french_win": _is_french(f["winner"]),
-            "title": f"{head} : victoire {_de(f['winner']['name'])}"}
+    nom = f["winner"].get("name")
+    if f["ttt"] and not nom:        # équipe indéterminable : on ne nomme personne
+        return {"head": head, "winner": None, "french": fr, "lead": lead, "french_win": False,
+                "title": f"{head} : contre-la-montre par équipes"}
+    return {"head": head, "winner": nom, "french": fr, "lead": lead, "french_win": _is_french(f["winner"]), "ttt": f["ttt"],
+            "title": f"{head} : victoire {_de_equipe(nom) if f['ttt'] else _de(nom)}"}
+
+
+def _de_equipe(nom: str) -> str:
+    return f"de l'équipe {nom}"
 
 
 def build_notification(new_items: List[Tuple[Dict[str, Any], int]]) -> Dict[str, Any]:
@@ -821,8 +879,10 @@ def build_notification(new_items: List[Tuple[Dict[str, Any], int]]) -> Dict[str,
     if len(entries) == 1:
         e = entries[0]
         bits = []
-        win = f"Victoire {_de(e['winner'])}" + (" (Français)" if e["french_win"] else "")
-        bits.append(win)
+        if e["winner"]:
+            qui = _de_equipe(e["winner"]) if e.get("ttt") else _de(e["winner"])
+            bits.append(f"Victoire {qui}" + (" (équipe française)" if e["french_win"] and e.get("ttt")
+                                            else " (Français)" if e["french_win"] else ""))
         for x in (e["french"], e["lead"]):
             if x:
                 bits.append(x[0].upper() + x[1:])
@@ -831,7 +891,8 @@ def build_notification(new_items: List[Tuple[Dict[str, Any], int]]) -> Dict[str,
     for e in entries:
         extra = " ; ".join(x for x in (e["french"], e["lead"]) if x)
         flag = "🇫🇷 " if e["french_win"] else ""
-        lines.append(f"{e['head']} : {flag}{e['winner']}" + (f" — {extra}" if extra else ""))
+        qui = e["winner"] or "contre-la-montre par équipes"
+        lines.append(f"{e['head']} : {flag}{qui}" + (f" — {extra}" if extra else ""))
     return {"send": True, "title": f"Cyclisme : {len(entries)} nouveaux résultats", "message": "\n".join(lines)}
 
 
