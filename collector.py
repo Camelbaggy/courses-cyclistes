@@ -102,7 +102,11 @@ def _ranking_du_jour(today: dt.date) -> Optional[Dict]:
     except Exception as e:  # source secondaire : jamais bloquante
         print(f"[WARN] classement UCI indisponible : {e}")
         ranking = None
-    if ranking and ranking.get("rows"):
+    tronque = bool(ranking and cached and ranking.get("season") == cached.get("season")
+                   and len(ranking.get("rows") or []) < 0.8 * len(cached.get("rows") or []))
+    if tronque:                                 # pagination interrompue : le classement publié est gardé
+        print(f"[WARN] classement UCI incomplet ({len(ranking['rows'])} lignes) : précédent conservé")
+    if ranking and ranking.get("rows") and not tronque:
         ranking["_fetched"] = today.isoformat()
         _dump(path, ranking)
         return ranking
@@ -781,6 +785,32 @@ def _saison_de(date_iso: Optional[str]) -> Optional[int]:
     return d.year + 1 if d and (d.month, d.day) > (10, 18) else (d.year if d else None)
 
 
+def fdj_conserve(neuf: Optional[Dict], saison: int) -> Optional[Dict]:
+    """Bloc FDJ United Series publié : LNC injoignable ou page illisible = le bloc précédent de la MÊME saison est gardé tel quel (avec sa
+    date `updated`) ; classement lu mais manches illisibles = manches précédentes gardées."""
+    ancien = None
+    for nom in ("index.json", f"index-{saison}.json"):
+        ix = _load(os.path.join(DATA_DIR, nom), None)
+        if ix and ix.get("season") == saison and ix.get("fdj_united_series"):
+            ancien = ix["fdj_united_series"]
+            break
+    if not neuf:
+        return ancien
+    if not neuf.get("races") and ancien and ancien.get("races"):
+        return dict(neuf, races=ancien["races"], updated=ancien.get("updated"))
+    return neuf
+
+
+def a_venir_publiees() -> List[Dict]:
+    """Courses à venir déjà publiées (tous les index), pour les garder quand une source du calendrier manque."""
+    vues: Dict[Tuple, Dict] = {}
+    for nom in sorted(os.listdir(DATA_DIR)):
+        if re.fullmatch(r"index(-\d{4})?\.json", nom):
+            for u in (_load(os.path.join(DATA_DIR, nom), {}) or {}).get("upcoming") or []:
+                vues.setdefault((u.get("name"), u.get("start_date")), u)
+    return list(vues.values())
+
+
 def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", max_races: int = 0,
         budget_min: float = 0) -> Dict:
     """Collecte la saison affichée et, pendant l'intersaison (nouvelle saison UCI commencée mais sans course
@@ -797,8 +827,8 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
     notified = set(state.get("notified") or [])
     top10_cache = state.get("top10_checked") or {}   # competition_id -> bool (courses terminées seulement)
 
-    fdj = lnc.get_fdj_united_series()
-    fdj_races = (fdj or {}).get("races") or []
+    fdj_lu = lnc.get_fdj_united_series()
+    fdj_races = []
 
     # Saisons à collecter : [saison affichée] (+ la nouvelle pendant l'intersaison)
     plan: List[Tuple[int, List[Dict]]] = []
@@ -813,6 +843,7 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
         if sid is None:
             raise SystemExit(f"[ERREUR] Saison UCI {s0} introuvable")
         comps0 = uci.list_competitions(sid)
+        fdj_races = (fdj_conserve(fdj_lu, s0) or {}).get("races") or []
         majeures = [p for p in selection.select(comps0, fdj_races) if p[1] in ("WT", "Pro", "FDJ")]
         if majeures:
             plan.append((s0, comps0))
@@ -822,6 +853,8 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
             plan.append((s0 - 1, uci.list_competitions(sid_prec) if sid_prec else []))
             plan.append((s0, comps0))
     season = plan[0][0]
+    fdj = fdj_conserve(fdj_lu, season)
+    fdj_races = (fdj or {}).get("races") or []
     for y, comps in plan:
         print(f"[UCI] {len(comps)} courses hommes élite courues ou en cours en {y}")
 
@@ -935,11 +968,12 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
                     handle(comp, cat, "francais_top10", fetched=data)
 
     # Calendrier prévisionnel : Wikipédia (EN + FR), complété par les manches FDJ de la LNC ; réparti par saison UCI.
+    publiees = a_venir_publiees()
     try:
-        upcoming = wikipedia_cal.list_upcoming(today)
+        upcoming = wikipedia_cal.list_upcoming(today, publiees)
     except Exception as e:  # une source secondaire ne doit jamais faire échouer le passage
         print(f"[WARN] calendrier Wikipédia indisponible : {e}")
-        upcoming = []
+        upcoming = sorted((u for u in publiees if (u.get("start_date") or "") > today.isoformat()), key=lambda u: (u["start_date"], u["name"]))
     upcoming_by_season: Dict[int, List[Dict]] = {}
     for u in upcoming:
         upcoming_by_season.setdefault(_saison_de(u.get("start_date")) or season, []).append(u)

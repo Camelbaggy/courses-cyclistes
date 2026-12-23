@@ -60,9 +60,9 @@ def get_fdj_united_series() -> Optional[Dict[str, Any]]:
     try:
         individual = parse_ranking(page)
         if not individual:
-            print("[WARN] LNC : classement FDJ United Series introuvable dans la page")
+            print("[WARN] LNC : page lue mais sans classement FDJ United Series")
             return None
-        races = get_races()
+        races = get_races() or []
         today = date.today().isoformat()
         past = [r["date"] for r in races if r["date"] <= today]
         return {"source": "lnc", "updated": max(past) if past else None, "individual": [
@@ -73,12 +73,12 @@ def get_fdj_united_series() -> Optional[Dict[str, Any]]:
         return None
 
 
-def get_races(page: str = "") -> List[Dict[str, Any]]:
+def get_races(page: str = "") -> Optional[List[Dict[str, Any]]]:
     """Manches de la FDJ United Series : liste filtrée `/resultats?french_cup=1` (une entrée par course :
     nom, date JJ/MM/AAAA, classe, vainqueur). Triées par date. `page` est ignoré (compatibilité)."""
     lst = netutil.fetch_text(BASE + "/resultats?french_cup=1", raw_name="lnc_french_cup.html")
     if not lst:
-        return []
+        return [] if netutil.page_absente() else None       # None = source injoignable, [] = rien de publié
     txt = re.sub(r"<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", lst, flags=re.S | re.I)
     txt = re.sub(r"<[^>]+>", "\n", txt)
     lines = [" ".join(html.unescape(x).split()) for x in txt.splitlines()]
@@ -122,18 +122,24 @@ def _date_ligne(ln: str, annee: int) -> Optional[str]:
     return None
 
 
-def get_fdj_calendar(year: int) -> List[Dict[str, Any]]:
+def get_fdj_calendar(year: int) -> Optional[List[Dict[str, Any]]]:
     """Manches FDJ United Series de l'année `year` [{"name", "date", "race_id": None}], triées par date : liste des
     résultats LNC (`get_races`, manches déjà courues) complétée, si la LNC publie un calendrier de la saison, par
-    les dates annoncées sur ses pages de calendrier. [] si rien n'est publié pour cette année."""
+    les dates annoncées sur ses pages de calendrier. [] si rien n'est publié pour cette année, None si la source est
+    injoignable (l'appelant garde alors les manches déjà publiées)."""
     manches: Dict[Tuple[str, str], Dict[str, Any]] = {}
-    for r in get_races():
+    courues = get_races()
+    panne = courues is None
+    for r in courues or []:
         if r["date"].startswith(f"{year}-"):
             manches[(netutil.normalize(r["name"]), r["date"])] = r
     for modele in CALENDAR_PATHS:
         chemin = modele.format(y=year)
         if chemin not in _pages_cal:
             _pages_cal[chemin] = netutil.fetch_text(BASE + chemin, raw_name="lnc_cal_%d.html" % year)
+            if _pages_cal[chemin] is None and netutil.page_absente():
+                _pages_cal[chemin] = ""
+        panne = panne or _pages_cal[chemin] is None
         page = _pages_cal[chemin]
         if not page:
             continue
@@ -144,4 +150,4 @@ def get_fdj_calendar(year: int) -> List[Dict[str, Any]]:
                 nom = lignes[i - 1]
                 if len(nom) > 3 and not nom.lower().startswith(("classe", "vainqueur", "date")):
                     manches.setdefault((netutil.normalize(nom), d), {"name": nom, "date": d, "race_id": None})
-    return sorted(manches.values(), key=lambda r: (r["date"], r["name"]))
+    return None if panne else sorted(manches.values(), key=lambda r: (r["date"], r["name"]))

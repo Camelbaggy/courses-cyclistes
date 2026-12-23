@@ -27,6 +27,24 @@ _blocked_hosts: set = set()
 dernier_statut: Optional[int] = None
 _RAW_DIR: Optional[str] = None
 
+# Coupure d'un hôte en panne (lncpro.fr, 23/12/2026 : passages de 10 min au lieu de 2) : après ECHECS_COUPURE adresses de suite en échec
+# réseau / 5xx, plus aucune requête vers lui pendant le passage. Jamais pour la source principale (DataRide) ni pour les collecteurs longs,
+# qui gèrent leurs propres reprises.
+ECHECS_COUPURE = 2
+SANS_COUPURE = ("dataride.uci.org", "the-sports.org", "memoireducyclisme.fr", "memoire-du-cyclisme.org", "cqranking.com", "museociclismo.it",
+                "clicssurlecyclisme.net", "cyclingranking.com", "cyclingnews.com", "web.archive.org", "wikidata.org", "commons.wikimedia.org")
+_echecs_suite: Dict[str, set] = {}
+
+
+def _noter_panne(host: str, url: str) -> None:
+    if any(host == h or host.endswith("." + h) for h in SANS_COUPURE):
+        return
+    echecs = _echecs_suite.setdefault(host, set())
+    echecs.add(url)
+    if len(echecs) >= ECHECS_COUPURE:
+        print(f"[WARN] {host} en panne ({len(echecs)} adresses de suite en échec) : plus interrogé pendant ce passage")
+        _blocked_hosts.add(host)
+
 
 def set_raw_dir(path: Optional[str]) -> None:
     """Si défini, chaque réponse est aussi sauvegardée dans ce dossier (debug)."""
@@ -115,6 +133,7 @@ def fetch_text(url: str, data: Optional[bytes] = None, headers: Optional[Dict[st
                 text = body.decode(encoding or resp.headers.get_content_charset() or "utf-8", "replace")
             _save_raw(raw_name, text)
             dernier_statut = 200
+            _echecs_suite.pop(host, None)
             return text
         except urllib.error.HTTPError as e:
             dernier_statut = e.code
@@ -143,12 +162,15 @@ def fetch_text(url: str, data: Optional[bytes] = None, headers: Optional[Dict[st
                 return None
             print(f"[WARN] HTTP {e.code} sur {url}")
             if e.code in (400, 404, 410):
+                _echecs_suite.pop(host, None)
                 return None
         except Exception as e:
             dernier_statut = None
             print(f"[WARN] Erreur réseau sur {url} : {e}")
         time.sleep(2 ** attempt)
         attempt += 1
+    if dernier_statut is None or dernier_statut >= 500:
+        _noter_panne(host, url)
     return None
 
 
@@ -225,3 +247,39 @@ FLAG_CODES = {
     "SSD": "ss", "SOM": "so", "LES": "ls", "SWZ": "sz", "SEY": "sc", "STP": "st", "GUY": "gy", "BRB": "bb",
     "LCA": "lc", "SKN": "kn", "ATG": "ag", "BLZ": "bz", "NCA": "ni", "ARU": "aw", "BER": "bm", "PUR": "pr",
 }
+
+
+def _test() -> None:
+    """Sans réseau : `urlopen` et `sleep` simulés."""
+    appels = []
+
+    def faux(req, timeout=0):
+        appels.append(req.full_url)
+        if "404" in req.full_url:
+            raise urllib.error.HTTPError(req.full_url, 404, "absent", {}, None)
+        raise TimeoutError("délai dépassé")
+    reel, dormir, delai = urllib.request.urlopen, time.sleep, dict(HOST_DELAYS)
+    urllib.request.urlopen, time.sleep = faux, lambda s: None
+    try:
+        for hote, attendu in (("www.lncpro.fr", 2), ("dataride.uci.org", 4), ("www.the-sports.org", 4)):
+            appels.clear()
+            for i in range(4):
+                assert fetch_text(f"https://{hote}/p{i}", retries=1) is None
+            assert len(appels) == attendu, (hote, appels)
+        appels.clear()                                   # un 404 entre deux pannes remet le compte à zéro
+        for chemin in ("a", "404", "b", "404bis", "c"):
+            fetch_text("https://source.test/" + chemin, retries=1)
+        assert len(appels) == 5 and not hote_bloque("https://source.test/")
+        appels.clear()
+        for _ in range(3):
+            fetch_text("https://une.test/meme", retries=1)  # la même adresse ne compte qu'une fois
+        assert len(appels) == 3
+    finally:
+        urllib.request.urlopen, time.sleep = reel, dormir
+        _blocked_hosts.clear()
+        _echecs_suite.clear()
+    print("[OK] netutil : tests passés")
+
+
+if __name__ == "__main__" and "--test" in __import__("sys").argv:
+    _test()
