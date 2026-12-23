@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#0b0f17" />
-<title>Courses cyclistes</title>
+<title>Cyclisme</title>
 <meta name="description" content="Encyclopédie du cyclisme sur route : résultats, calendrier, classements, coureurs et courses.">
 <!-- menu commun aux sports (socle du dépôt coupes-europe) ; absent, la page reste entière avec un simple lien -->
 <link rel="stylesheet" href="../coupes-europe/commun/v1/commun.css">
@@ -140,7 +140,7 @@ main { max-width: 1040px; margin: 0 auto; padding: var(--sp4) calc(var(--sp4) + 
 .cal-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; }
 .cal-date { flex: none; width: 66px; font-size: .78rem; color: var(--muted); font-weight: 600; line-height: 1.25; }
 .cal-main { min-width: 0; flex: 1; }
-.cal-item.future { opacity: .55; }
+.cal-item.future { opacity: .85; }
 .cal-item.future .race-name { font-weight: 600; }
 
 /* ---------- tableaux ---------- */
@@ -1000,7 +1000,7 @@ details.pav .poi:first-of-type { border-top: 0; }
     <button class="btn-ico" id="menu-btn" type="button" aria-label="Menu" hidden></button>
     <a class="sport-lien" id="lien-foot" href="/coupes-europe/" hidden>Football</a>
     <button class="btn-ico" id="back-btn" data-action="back" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <a class="brand" href="#/" aria-label="Courses cyclistes, accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16.5" r="3.6"/><circle cx="18" cy="16.5" r="3.6"/><path d="M6 16.5 9.6 8h5.2l3.2 8.5M9.6 8H7.4M14.8 8l-3.1 8.5h-5.7"/></svg><span>Courses cyclistes</span></a>
+    <a class="brand" href="#/" aria-label="Cyclisme, accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16.5" r="3.6"/><circle cx="18" cy="16.5" r="3.6"/><path d="M6 16.5 9.6 8h5.2l3.2 8.5M9.6 8H7.4M14.8 8l-3.1 8.5h-5.7"/></svg><span>Cyclisme</span></a>
     <nav class="dnav" id="dnav" aria-label="Navigation principale"><a href="#/" data-nav="accueil">Accueil</a><a href="#courses" data-nav="courses">Courses</a><a href="#equipes" data-nav="equipes">Équipes</a><a href="#coureurs" data-nav="coureurs">Coureurs</a><a href="#classements" data-nav="classements">Classements</a></nav>
     <div class="top-r"><span id="maj"></span>
       <label class="hs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input type="search" id="hsearch" placeholder="Coureur, équipe, course…" aria-label="Rechercher un coureur, une équipe ou une course" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -1804,7 +1804,7 @@ function renderFiche() {
       : '<div class="card"><div class="empty">Classement non publié</div></div>'}
   </div>`;
   body.innerHTML = htmlArticle({ cls: "art-ed", head, infobox, main, navbox: "" });
-  document.title = `${c.name}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Courses cyclistes`;
+  document.title = `${c.name}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
   majNavEdition(c);
   const ch = document.querySelector("#stage-chips .active");   // puce active visible : on ne fait défiler que le conteneur, jamais la page
   if (ch) { const box = document.getElementById("stage-chips"); box.scrollLeft = ch.offsetLeft - box.clientWidth / 2 + ch.clientWidth / 2; }
@@ -3754,7 +3754,7 @@ function parseRoute() {
     default: return { nom: "introuvable", famille: "" };
   }
 }
-function titre(t) { document.title = t ? `${t} · Courses cyclistes` : "Courses cyclistes"; }
+function titre(t) { document.title = t ? `${t} · Cyclisme` : "Cyclisme"; }
 function majMenu(f) {
   document.querySelectorAll("[data-nav]").forEach(a => { const on = a.dataset.nav === f; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -4033,7 +4033,7 @@ async function pageAccueil(r, tok) {
       <span class="d">${esc(plage(x.start_date, x.end_date))}</span><span class="t"><b>${flag(x.flag, x.country)} ${esc(x.name)}</b><small>${x.race_type === "stage_race" ? `${esc(x.stages_done)}${x.stages_total ? "/" + esc(x.stages_total) : ""} étapes` : "course d'un jour"}${x.leader ? ` · leader : ${esc(x.leader.name)}` : ""}</small></span>
       ${catBadge(x.category, x.uci_class)}</button>`).join("")}</div></section>` : "";
   const fr = blocFrancais(ix);
-  main.innerHTML = `<h1 class="sr">Courses cyclistes : accueil</h1><div class="home">
+  main.innerHTML = `<h1 class="sr">Cyclisme : accueil</h1><div class="home">
     ${une}<p class="prochaine o0" id="b-prochaine">&nbsp;</p>
     <div class="col">${enCours}
       <section class="blk o2"><div class="blk-h"><h2>Derniers résultats</h2><a href="#courses">Tous les résultats</a></div>

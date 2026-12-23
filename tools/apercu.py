@@ -327,7 +327,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const accueil = async () => ['', '#/'].includes(await hash());
     const titre = () => page.title();
     await visite(page, '#/');
-    ok('accueil : titre', (await titre()) === 'Courses cyclistes', await titre());
+    ok('accueil : titre', (await titre()) === 'Cyclisme', await titre());
     // accueil refondu (étape 4a) : bandeau, résumés repliés, maillots + crédit, tuiles de compteurs
     await page.waitForTimeout(900);
     ok('accueil : bandeau « À la une » présent', (await page.$$('#main .home .une')).length === 1);
@@ -356,7 +356,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const y0 = await page.evaluate(() => Math.round(window.scrollY));
     await page.evaluate(() => document.querySelector('#main .home .rcard .rc-head a').click()); await page.waitForSelector('#main .art .podium, #main .art .stage-head, #main .art .card');
     ok('carte -> #course/...', (await hash()).startsWith('#course/'), await hash());
-    ok('édition : titre de document', (await titre()).endsWith('· Courses cyclistes') && (await titre()) !== 'Courses cyclistes', await titre());
+    ok('édition : titre de document', (await titre()).endsWith('· Cyclisme') && (await titre()) !== 'Cyclisme', await titre());
     ok("édition : plus de fil d'Ariane (bouton retour)", (await page.$$('.crumbs')).length === 0 && await page.$eval('#back-btn', e => e.getBoundingClientRect().width > 0));
     await page.goBack(); await page.waitForSelector('#main .home'); await page.waitForTimeout(400);
     const y1 = await page.evaluate(() => Math.round(window.scrollY));
