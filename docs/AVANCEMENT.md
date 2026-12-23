@@ -5,23 +5,36 @@ Dernière mise à jour : 23 décembre 2026. À lire avec `CLAUDE.md` (règles, a
 
 ## POINT DE REPRISE DU 23/12/2026 : intégration du cyclisme dans l'application OmniScore (à lire en premier)
 
-**Décisions du propriétaire (23/12/2026)**
-- Deux pages (foot, vélo) et un socle commun `coupes-europe/commun/v1/` ; **menu latéral** pour changer de sport, atteindre le compte et les
-  réglages (pas de boutons en haut) ; vue « Aujourd'hui » commune ; la barre du bas reste celle du sport ouvert.
-- Fiches vélo comme au foot (feuilles, étoile, actualisation, onglets glissants) ; jaune maillot `#ffd21f` ; thème sombre seul.
-- Notifications « Les Français » par défaut (environ 4 par semaine) ; résumés IA pour le WorldTour et les courses avec un Français en vue ;
-  page Transferts vélo ; collectes déclenchées par le Worker Cloudflare. L'application reste consacrée aux courses hommes.
-- Accords : ASO (parcours, horaires, partants), ProCyclingStats et FirstCycling (droit d'utilisation ; accès protégé, ne pas contourner).
+**État**
+- Étapes 1 à 5 et 7 en ligne : PR #123 à #139 ici, #189 à #199 dans coupes-europe, #16 dans courses-cyclistes-archives (données brutes sur
+  la branche `sources`).
+- Étape 6 (widgets, nouvel APK) prête dans la branche LOCALE `etape6-apk` de coupes-europe, non poussée : attend l'accord du propriétaire.
+
+**Décisions du propriétaire (23/12/2026)** : 1A menu latéral (pas de boutons en haut), 2A fiches du foot, 3A jaune, 4A sombre, 5C « Les Français »,
+6A résumés IA ciblés, 7C hommes seulement (ne plus reposer la question), 8A page Transferts,
+9A (le Worker surveille les battements ; inactif tant que le secret `JETON_GITHUB` de coupes-europe est absent).
+- Deux pages (foot, vélo) et un socle commun `coupes-europe/commun/v1/` ; vue « Aujourd'hui » commune ; barre du bas = sport ouvert ; fiches
+  vélo comme au foot ; jaune `#ffd21f` ; thème sombre seul.
+- Notifications « Les Français » par défaut (environ 4 par semaine) ; résumés IA pour le WorldTour et les courses avec un Français en vue.
 - Info-bulles et explications au strict minimum ; crédits réunis dans « Sources et méthode ».
+- Accords : ASO (parcours, horaires, partants) ; ProCyclingStats et FirstCycling (accès bloqué : ne pas contourner).
 
-**Plan** : 1 remettre d'aplomb (PR #123, #124, #125 ; archives PR #16 : données brutes sur la branche `sources`) ; 2 même visage (socle, menu,
-couleurs, listes repliables) ; 3 mêmes gestes (vue par jour, feuilles, favoris, actualisation) ; 4 « Aujourd'hui » tous sports ; 5 notifications
-(serveur avant la page, puis arrêt de ntfy pour le vélo quand la réception est confirmée) ; 6 un seul nouvel APK (widgets, liens directs) ;
-7 enrichissement (Français de la semaine, transferts, parcours 2027, IA). Objectif : étapes 1 à 3 avant le Tour Down Under (19/01/2027).
+**Règles nouvelles** (détail : `CLAUDE.md`, `docs/SPEC.md`)
+- Retour : `Commun.retour`, toute feuille a son entrée d'historique, tout `replaceState` repasse `history.state`.
+- `sessionStorage["cm-depuis"]` : fiche ouverte depuis la vue du jour du foot, « retour » y ramène.
+- Une source en panne n'efface rien.
+- Fichiers publiés : `jours-<année>.json` (§4.6), `evenements.json` (§4.7), `fil_coureurs.json` (§4.8), `transferts-<saison>.json` (§4.9),
+  `parcours/` (§4.10).
 
-**À savoir** : la Vuelta 2027 finit le 26/09 (dimanche), une page Wikipédia donne le 24 ; la page ASO de Paris-Nice « 2027 » liste encore les
-partants de 2026 ; Murcie 2026 n'a pas de classement général à l'UCI ; seules les étapes mal typées confirmées par une source sont corrigées
-(`corrections_etapes.json`).
+**À vérifier**
+- Réception d'une notification cyclisme (premières courses en janvier) et essai sur un appareil réel ; couper ensuite ntfy pour le vélo.
+- Demander au propriétaire la clé Gemini des résumés (6A).
+- 19 contre-la-montre par équipes sans vainqueur connu.
+- Murcie 2026 : pas de classement général à l'UCI.
+- Page ASO de Paris-Nice « 2027 » : partants encore de 2026.
+
+**À savoir** : la Vuelta 2027 finit le 26/09 (dimanche), une page Wikipédia donne le 24 ; seules les étapes mal typées confirmées par une
+source sont corrigées (`corrections_etapes.json`). Objectif initial : étapes 1 à 3 avant le Tour Down Under (19/01/2027), atteint.
 
 ## POINT DE REPRISE DU 25/11/2026 
 
