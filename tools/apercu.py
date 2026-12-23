@@ -27,6 +27,9 @@ RACINE = Path(__file__).resolve().parent.parent
 NODE_PATH = "/opt/node-tools/node_modules"
 
 # Script Node (Playwright). Reçoit sa configuration en JSON dans APERCU_CONF.
+# page au premier plan : la feuille du dessus, sinon <main>
+PREMIER = ":is(.cm-fond:last-of-type .fe-page, body:not(.fe-ouverte) #main)"
+
 SCRIPT_NODE = r"""
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -45,6 +48,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   });
   const nouveauContexte = async (w, h, schema, sansSocle) => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: schema || 'dark' });
+    if (!conf.reel) await ctx.clock.setFixedTime(new Date('2026-12-23T12:00:00Z'));   // jeu fictif : « aujourd'hui » fixe
     await servirSocle(ctx, sansSocle);
     await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
     await ctx.route('https://pcmmod.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect x="22" y="7" width="213" height="242" fill="#e11d48"/></svg>' }));
@@ -60,14 +64,14 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   const ok = (nom, cond, detail) => { console.log(cond ? 'OK   ' : 'ECHEC', nom, detail === undefined ? '' : JSON.stringify(detail)); if (!cond) echecs.push(nom); };
 
   async function pret(page, sel) {
-    await page.waitForSelector(sel || '#main .pg, #main .art, #main .home, #main .errbox', { timeout: 20000 });
-    await page.waitForFunction(() => !document.querySelector('#main .loading, #main [aria-busy="true"]'), null, { timeout: 20000 });
+    await page.waitForSelector(sel || '#main_PREMIER .pg, #main_PREMIER .art, #main_PREMIER .jpage, #main_PREMIER .errbox', { timeout: 20000 });
+    await page.waitForFunction(() => !document.querySelector('#main_PREMIER .loading, #main_PREMIER [aria-busy="true"]'), null, { timeout: 20000 });
     await page.waitForTimeout(200);
   }
   async function verifie(page, nom) {
     const r = await page.evaluate(() => {
       const pires = [];
-      document.querySelectorAll('header.top *, main *, .bnav *').forEach(n => {
+      document.querySelectorAll('header.top *, main *, .cm-feuille *, .bnav *').forEach(n => {
         const b = n.getBoundingClientRect();
         if (b.width > 0 && b.right > window.innerWidth + 1 && getComputedStyle(n).position !== 'fixed' && !n.closest('.chips,.subtabs,.secnav,.tbl-wrap,.sr-only,.sr')) pires.push(n.className || n.tagName);
       });
@@ -81,8 +85,12 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.waitForTimeout(250);
     if (opt.defile) { await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)); await page.waitForTimeout(600); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(250); }
     await verifie(page, nom + suf);
+    // capture entière d'une fiche : la feuille est déroulée à plat le temps de l'image
+    const plat = opt.plein !== false && await page.evaluate(() => document.body.classList.contains('fe-ouverte'));
+    const style = plat ? await page.addStyleTag({ content: 'body > header, #main, .bnav { display: none !important } html, html body { overflow: visible !important } .cm-fond { position: static !important } .cm-feuille { height: auto !important; max-height: none !important; margin: 0 auto } .cm-corps { overflow: visible !important }' }) : null;
     if (process.env.APERCU_SANS_BARRE) await page.addStyleTag({ content: '.bnav, #to-top { display: none !important; }' });   // lecture des captures hautes : barre du bas masquée
     await page.screenshot({ path: `${sortie}/${conf.prefixe}${nom}${suf}.png`, fullPage: opt.plein !== false });
+    if (style) await style.evaluate(n => n.remove());
     console.log('capture', `${conf.prefixe}${nom}${suf}.png`);
   }
   async function visite(page, hash, attente) {
@@ -152,11 +160,11 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     for (const [nom, hash, o] of pas) {
       try {
         await visite(page, hash);
-        if (o.navbox) { const d = await page.$('details.navbox > summary'); if (d) await d.click(); }
+        if (o.navbox) { const d = await page.$('#main_PREMIER details.navbox > summary'); if (d) await d.click(); }
         if (o.onglet) { const b = await page.$(`#rtabs [data-rtab="${o.onglet}"]`); if (b) await b.click(); }
         if (o.qtab) { const b = await page.$(`#qtabs [data-qtab="${o.qtab}"]`); if (b) await b.click(); }
         if (o.sub) { const b = await page.$(`#subtabs [data-sub="${o.sub}"]`); if (b) await b.click(); await page.waitForTimeout(500); }
-        if (o.tous) { const b = await page.$('[data-action="part-tous"]'); if (b) await b.click(); await page.waitForTimeout(300); }
+        if (o.tous) { const b = await page.$('#main_PREMIER [data-action="part-tous"]'); if (b) await b.click(); await page.waitForTimeout(300); }
         if (o.etab) { const b = await page.$(`#etabs [data-etab="${o.etab}"]`); if (b) await b.click(); }
         if (o.vers) { await page.evaluate(sel => document.querySelector(sel).scrollIntoView({ block: 'center' }), o.vers); o.plein = false; }
         await cap(page, nom, suf, o);
@@ -206,7 +214,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   if (conf.socle) {
     for (const w of [390, 1024]) {
       const { ctx, page } = await nouveauContexte(w, 844);
-      for (const h of ['#/', '#coureur/' + conf.coureur]) {
+      for (const h of ['#/', '#coureurs']) {   // le menu est sur la page de fond : une fiche (feuille) le recouvre, comme au football
         await visite(page, h); await page.waitForTimeout(300);
         const b = await page.$eval('#menu-btn', e => { const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.left), cache: e.hidden, lien: !document.getElementById('lien-foot').hidden }; });
         ok(`${w} ${h} : bouton ☰ à gauche (>= 44 px), lien de repli caché, plus de pastille ⚽`, !b.cache && !b.lien && b.w >= 44 && b.h >= 44 && b.x < 200 && !(await page.evaluate(() => /⚽/.test(document.querySelector('header.top').textContent))), b);
@@ -223,24 +231,24 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   {
     const { ctx, page } = await nouveauContexte(390, 844, 'dark', true);   // socle absent : la page reste entière
     await visite(page, '#/');
-    const r = await page.evaluate(() => { const a = document.getElementById('lien-foot'); return { btn: document.getElementById('menu-btn').hidden, lien: !a.hidden && a.getBoundingClientRect().height, href: a.getAttribute('href'), corps: !!document.querySelector('#main .home') }; });
+    const r = await page.evaluate(() => { const a = document.getElementById('lien-foot'); return { btn: document.getElementById('menu-btn').hidden, lien: !a.hidden && a.getBoundingClientRect().height, href: a.getAttribute('href'), corps: !!document.querySelector('#main_PREMIER .jpage') }; });
     ok('sans le socle : ☰ caché, lien vers le football, page utilisable', r.btn && r.lien >= 44 && r.href === '/coupes-europe/' && r.corps, r);
     await ctx.close();
   }
   {
     const { ctx, page } = await nouveauContexte(390, 844);
     const etat = sel => page.$$eval(sel, l => l.map(d => ({ n: d.querySelector('summary span').textContent, o: d.open })));
-    await visite(page, conf.reel ? '#courses/2024' : '#courses/2024', '#main .grp-d');
-    const mois = await etat('#main details.mois');
+    await visite(page, conf.reel ? '#courses/2024' : '#courses/2024', '#main_PREMIER .grp-d');
+    const mois = await etat('#main_PREMIER details.mois');
     ok('courses : groupées par mois, un seul mois ouvert', mois.length > 0 && mois.filter(x => x.o).length === 1, mois);
-    await visite(page, '#courses/2024?cat=WT', '#main .pg');
-    ok('courses filtrées : les mois avec résultat sont ouverts', (await etat('#main details.mois')).every(x => x.o));
-    await visite(page, '#coureurs?vue=francais', '#main .fr-vue');
-    const fr = () => page.$$eval('#main .fr-vue .fr-card', l => l.filter(e => !e.closest('details.nc') && e.offsetParent).length);
+    await visite(page, '#courses/2024?cat=WT', '#main_PREMIER .pg');
+    ok('courses filtrées : les mois avec résultat sont ouverts', (await etat('#main_PREMIER details.mois')).every(x => x.o));
+    await visite(page, '#coureurs?vue=francais', '#main_PREMIER .fr-vue');
+    const fr = () => page.$$eval('#main_PREMIER .fr-vue .fr-card', l => l.filter(e => !e.closest('details.nc') && e.offsetParent).length);
     const n10 = await fr(), plus = await page.$('[data-grp="fr-cl"]');
     ok('Français : 10 puis « Voir plus »', n10 <= 10 && (!plus || n10 === 10), n10);
     if (plus) { await plus.click(); await page.waitForTimeout(200); ok('Français : « Voir plus » montre la suite', (await fr()) > 10, await fr()); }
-    await visite(page, '#coureur/' + conf.coureur, '#main .art');
+    await visite(page, '#coureur/' + conf.coureur, '#main_PREMIER .art');
     await page.click('#rtabs [data-rtab="palmares"]');
     const pal = await etat('#rcontent details.grp-d');
     ok('palmarès coureur : une année ouverte', pal.length > 0 && pal.filter(x => x.o).length === 1, pal);
@@ -263,17 +271,17 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.fill('#eq-q', 'a'); await page.waitForTimeout(400);
     ok('équipes : la recherche ouvre les groupes qui ont un résultat', (await etat('#eq-list details')).every(x => x.o));
     for (const [h, sel] of [['#coureur/' + conf.coureur, '#rtabs .subtab'], [conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc', '#subtabs .subtabs .subtab'], [conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', '#qtabs .subtab']]) {
-      await visite(page, h, '#main .art'); await page.waitForTimeout(300);
+      await visite(page, h, '#main_PREMIER .art'); await page.waitForTimeout(300);
       const n = await page.$$eval(sel, l => l.map(x => x.textContent));
       ok(`${h} : 5 onglets au plus`, n.length > 0 && n.length <= 5, n);
     }
-    await visite(page, '#classements/fdj', '#main .pg');
-    const noms = await page.$$eval('#main .tbl-rank td.tl', l => l.map(td => td.firstChild.textContent.trim()));
-    ok('FDJ United Series : noms en casse normale, sans lien', noms.every(n => n !== n.toUpperCase()) && (await page.$$('#main .tbl-rank a')).length === 0, noms.slice(0, 4));
+    await visite(page, '#classements/fdj', '#main_PREMIER .pg');
+    const noms = await page.$$eval('#main_PREMIER .tbl-rank td.tl', l => l.map(td => td.firstChild.textContent.trim()));
+    ok('FDJ United Series : noms en casse normale, sans lien', noms.every(n => n !== n.toUpperCase()) && (await page.$$('#main_PREMIER .tbl-rank a')).length === 0, noms.slice(0, 4));
     ok('noms : particules et composés', await page.evaluate(() => ['Jon BARRENETXEA GOLZARRI', 'Mathieu VAN DER POEL', 'Ben O\'CONNOR', 'Brandon McNULTY', 'Jean-Pierre DRUCKER', 'Arvid DE KLEIJN', 'Søjberg Rasmus PEDERSEN'].map(casseNom).join('|')
       === "Jon Barrenetxea Golzarri|Mathieu Van der Poel|Ben O'Connor|Brandon McNulty|Jean-Pierre Drucker|Arvid De Kleijn|Søjberg Rasmus Pedersen"));
-    await visite(page, conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', '#main .art');
-    ok('article d\'équipe : liens et codes sous les onglets', await page.evaluate(() => { const i = document.querySelector('#main .infobox'), t = document.getElementById('qcontent'); return !i || i.getBoundingClientRect().top > t.getBoundingClientRect().top; }));
+    await visite(page, conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', '#main_PREMIER .art');
+    ok('article d\'équipe : liens et codes sous les onglets', await page.evaluate(() => { const i = document.querySelector('#main_PREMIER .infobox'), t = document.getElementById('qcontent'); return !i || i.getBoundingClientRect().top > t.getBoundingClientRect().top; }));
     await ctx.close();
   }
   {
@@ -287,15 +295,15 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('chrono par équipes : trois équipes, sans libellé = null', t === JSON.stringify([{ rank: 1, name: 'Équipe Une' }, { rank: 2, name: 'France' }, { rank: 3, name: null }]), t);
     await page.evaluate(() => { state.index.latest[1].winner = { name: 'Équipe Inconnue', equipe: true }; routeur({ garder: true }); });
     await page.waitForTimeout(900);
-    const w = await page.$$eval('#main .rcard .winner-line', l => { const e = l.find(x => x.textContent.includes('Équipe Inconnue')); return e ? { a: e.querySelectorAll('a').length, f: e.querySelectorAll('.flag').length } : null; });
+    const w = await page.$$eval('#main_PREMIER .rcard .winner-line', l => { const e = l.find(x => x.textContent.includes('Équipe Inconnue')); return e ? { a: e.querySelectorAll('a').length, f: e.querySelectorAll('.flag').length } : null; });
     ok('accueil : équipe victorieuse sans lien coureur ni drapeau vide', !!w && w.a === 0 && w.f === 0, w);
     if (conf.reel) {
-      await visite(page, '#courses/2012', '#main .pg');
-      await visite(page, '#course/uci-45580', '#main .art'); await page.waitForTimeout(1500);
+      await visite(page, '#courses/2012', '#main_PREMIER .pg');
+      await visite(page, '#course/uci-45580', '#main_PREMIER .art'); await page.waitForTimeout(1500);
       const pod = await page.$$eval('#podium-slot .pod .nm', l => l.map(e => e.textContent.trim()));
       ok('Mondiaux par équipes 2012 : podium d\'équipes', pod.join('|') === 'Omega Pharma-Quickstep|BMC Racing Team|ORICA GreenEDGE', pod);
-      await visite(page, '#course/uci-45053/1', '#main .art'); await page.waitForTimeout(1500);
-      const v = await page.$eval('#main .stage-head .sc-win', e => e.textContent.replace(/\s+/g, ' ').trim());
+      await visite(page, '#course/uci-45053/1', '#main_PREMIER .art'); await page.waitForTimeout(1500);
+      const v = await page.$eval('#main_PREMIER .stage-head .sc-win', e => e.textContent.replace(/\s+/g, ' ').trim());
       ok('Tirreno 2012, étape 1 : l\'équipe est le vainqueur', v.includes('Greenedge Cycling Team'), v);
     }
     await ctx.close();
@@ -308,7 +316,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       [conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc'], [conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110']]) {
       await visite(page, h); await page.waitForTimeout(250);
       if (onglet) { const b = await page.$(onglet); if (b) await b.click(); await page.waitForTimeout(250); }
-      const p = await page.evaluate(() => [...document.querySelectorAll('header.top a, header.top button, .bnav a, #main a[href], #main button, #main summary, #main select, #main input')]
+      const p = await page.evaluate(() => [...document.querySelectorAll('header.top a, header.top button, .bnav a, #main_PREMIER a[href], #main_PREMIER button, #main_PREMIER summary, #main_PREMIER select, #main_PREMIER input')]
         .filter(e => e.getClientRects().length && !e.closest('.credit, .src-page p, details:not([open]) > :not(summary)') && getComputedStyle(e).visibility !== 'hidden')
         .map(e => { const r = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); let h = Math.max(r.height, a.position === 'absolute' ? parseFloat(a.height) || 0 : 0);
           const s = e.matches('.stretch') && e.closest('.lk'); if (s) h = Math.max(h, s.getBoundingClientRect().height);
@@ -330,35 +338,34 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('accueil : titre', (await titre()) === 'Cyclisme', await titre());
     // accueil refondu (étape 4a) : bandeau, résumés repliés, maillots + crédit, tuiles de compteurs
     await page.waitForTimeout(900);
-    ok('accueil : bandeau « À la une » présent', (await page.$$('#main .home .une')).length === 1);
-    ok('accueil : résumés repliés par défaut', (await page.$$eval('#main details.resume', l => l.length > 0 && l.every(d => !d.open))));
-    ok('accueil : carte de résultat à filet de catégorie', await page.$$eval('#main .rcard', l => l.length > 0 && l.every(c => c.style.getPropertyValue('--cat').includes('--c-'))));
-    ok('accueil : tuiles de compteurs', (await page.$$('#b-compteurs .kpis .tile')).length === 4, await page.$$eval('#b-compteurs .tile', l => l.map(t => t.textContent)));
-    console.log('INFO  accueil : prochaine course', JSON.stringify(await page.$eval('#main .home', h => { const p = h.querySelector('#b-prochaine'); return p ? p.textContent : null; })));
-    const nbMj = await page.$$eval('#main .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
+    ok('accueil : bandeau « À la une » présent', (await page.$$('#main_PREMIER .jpage .une')).length === 1);
+    ok('accueil : résumés repliés par défaut', (await page.$$eval('#main_PREMIER details.resume', l => l.length > 0 && l.every(d => !d.open))));
+    ok('accueil : carte de résultat à filet de catégorie', await page.$$eval('#main_PREMIER .rcard', l => l.length > 0 && l.every(c => c.style.getPropertyValue('--cat').includes('--c-'))));
+    ok('accueil : barre du jour « Aujourd\'hui », jour sans course -> prochaines courses et derniers résultats', (await page.$eval('#jb-lib', e => e.textContent)) === "Aujourd'hui" && /Aucune course ce jour-là/.test(await page.$eval('#jour', e => e.textContent)) && /dans \d+ jours/.test(await page.$eval('#jour', e => e.textContent)));
+    const nbMj = await page.$$eval('#main_PREMIER .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
     console.log('INFO  accueil : maillots affichés', nbMj);
     ok('accueil : aucun crédit hors de « Sources et méthode »', (await page.$$('#b-credit, #fiche-credit, .foot-credits, footer#foot')).length === 0);
     const h0 = await hash();
-    await page.click('#main details.resume summary');
-    ok('accueil : clic sur « Résumé » ouvre sans naviguer', (await page.$eval('#main details.resume', d => d.open)) && (await hash()) === h0, await hash());
-    await page.click('#main details.resume summary');
+    await page.click('#main_PREMIER details.resume summary');
+    ok('accueil : clic sur « Résumé » ouvre sans naviguer', (await page.$eval('#main_PREMIER details.resume', d => d.open)) && (await hash()) === h0, await hash());
+    await page.click('#main_PREMIER details.resume summary');
     // mécanisme des maillots : le jeu fictif n'a aucune équipe gagnante de l'accueil dans maillots/index.json, on en place une (Bravo Cycling = FX2) puis on redessine
     await page.evaluate(() => { state.index.latest[1].winner.team = 'Bravo Cycling'; routeur({ garder: true }); });
-    await page.waitForSelector('#main .home .rcard'); await page.waitForTimeout(900);
-    const mj2 = await page.$$eval('#main .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
+    await page.waitForSelector('#main_PREMIER .jpage .rcard'); await page.waitForTimeout(900);
+    const mj2 = await page.$$eval('#main_PREMIER .mjs img.mj', l => l.filter(i => i.complete && i.naturalWidth > 0).length);
     ok('accueil : maillot WorldDB affiché devant l\'équipe', mj2 >= 1, mj2);
     await visite(page, '#/'); await page.waitForTimeout(500);
-    await page.click('#main .home .une'); await page.waitForSelector('#main .art');
+    await page.click('#main_PREMIER .jpage .une'); await page.waitForSelector('#main_PREMIER .art');
     ok('accueil : clic sur le bandeau -> #course/<id>', (await hash()).startsWith('#course/fx-tour-test'), await hash());
-    await page.goBack(); await page.waitForSelector('#main .home'); await page.waitForTimeout(300);
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(300);
     // carte d'un dernier résultat -> édition -> retour
     await page.evaluate(() => window.scrollTo(0, 300)); await page.waitForTimeout(150);
     const y0 = await page.evaluate(() => Math.round(window.scrollY));
-    await page.evaluate(() => document.querySelector('#main .home .rcard .rc-head a').click()); await page.waitForSelector('#main .art .podium, #main .art .stage-head, #main .art .card');
+    await page.evaluate(() => document.querySelector('#main_PREMIER .jpage .rcard .rc-head a').click()); await page.waitForSelector('#main_PREMIER .art .podium, #main_PREMIER .art .stage-head, #main_PREMIER .art .card');
     ok('carte -> #course/...', (await hash()).startsWith('#course/'), await hash());
     ok('édition : titre de document', (await titre()).endsWith('· Cyclisme') && (await titre()) !== 'Cyclisme', await titre());
-    ok("édition : plus de fil d'Ariane (bouton retour)", (await page.$$('.crumbs')).length === 0 && await page.$eval('#back-btn', e => e.getBoundingClientRect().width > 0));
-    await page.goBack(); await page.waitForSelector('#main .home'); await page.waitForTimeout(400);
+    ok("édition : plus de fil d'Ariane (bouton retour)", (await page.$$('.crumbs')).length === 0 && await page.$eval('.cm-croix', e => e.getBoundingClientRect().width > 0));
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(400);
     const y1 = await page.evaluate(() => Math.round(window.scrollY));
     ok('retour -> accueil, défilement restauré', (await accueil()) && Math.abs(y1 - y0) < 40, { hash: await hash(), y0, y1 });
     // menu bas : Courses -> Épreuves -> épreuve -> coureur -> retours
@@ -369,12 +376,12 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.fill('#ep-q', 'demonstration'); await page.waitForTimeout(250);
     ok('recherche épreuve filtre la liste', (await page.$$('#ep-list .crow')).length === 1, await page.$$eval('#ep-list .crow .nm', l => l.map(x => x.textContent)));
     ok('recherche épreuve dans le hash', (await hash()).includes('q=demonstration'), await hash());
-    await page.click('#ep-list .crow'); await pret(page, '#main .art');
+    await page.click('#ep-list .crow'); await pret(page, '#main_PREMIER .art');
     ok('épreuve ouverte', (await hash()).startsWith('#epreuve/'), await hash());
     ok('épreuve : titre', /Omloop de/.test(await titre()), await titre());
     await page.goBack(); await pret(page, '#ep-list');
     ok('retour -> liste filtrée conservée', (await hash()).includes('q=demonstration') && (await page.$eval('#ep-q', e => e.value)) === 'demonstration', await hash());
-    await page.goBack(); await pret(page, '#main .home');
+    await page.goBack(); await pret(page, '#main_PREMIER .jpage');
     ok('retour -> accueil (le changement de vue n\'a pas créé d\'entrée d\'historique)', await accueil(), await hash());
     // filtre en page ne pollue pas l'historique : accueil -> coureurs, filtre FRA, retour = accueil
     await page.click('#bnav a[data-nav="coureurs"]'); await pret(page, '#co-list .crow');
@@ -382,10 +389,10 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('filtre Français dans le hash', (await hash()).includes('nat=FRA'), await hash());
     const nFr = await page.$$eval('#co-list .crow', l => l.length), nTous = 0;
     ok('filtre Français : lignes FR seulement', (await page.$$('#co-list .crow:not(.fr)')).length === 0 && nFr > 0, nFr);
-    await page.goBack(); await pret(page, '#main .home');
+    await page.goBack(); await pret(page, '#main_PREMIER .jpage');
     ok("un filtre ne crée pas d'entrée d'historique", await accueil(), await hash());
     // lien profond ntfy
-    await visite(page, '#course/fx-tour-test/7', '#main .art');
+    await visite(page, '#course/fx-tour-test/7', '#main_PREMIER .art');
     ok('lien profond #course/<id>/<étape>', await page.evaluate(() => !!document.querySelector('.stage-chip.active')) && (await hash()) === '#course/fx-tour-test/7', await hash());
     // anciennes URL
     await page.goto(`http://127.0.0.1:${conf.port}/index.html?data=${conf.data}&archive=2024`); await pret(page);
@@ -394,13 +401,13 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.goto(`http://127.0.0.1:${conf.port}/index.html?data=${conf.data}&saison=2027`); await pret(page);
     ok('ancienne URL ?saison=2027', (await hash()) === '#courses/2027', await hash());
     // page inconnue
-    await visite(page, '#nimportequoi', '#main .pg');
-    ok('page introuvable', (await page.$eval('#main', e => e.textContent)).includes("n'existe pas"));
+    await visite(page, '#nimportequoi', '#main_PREMIER .pg');
+    ok('page introuvable', (await page.$eval('#main_PREMIER', e => e.textContent)).includes("n'existe pas"));
     // recherche : saisie -> hash, résultat -> coureur, retour = recherche
     await visite(page, '#recherche');
     await page.fill('#sr-q', 'paul epure'); await page.waitForSelector('#sr-body .sr-item.nav');
     ok('recherche : hash mis à jour', (await hash()) === '#recherche/paul%20epure', await hash());
-    await page.click('#sr-body .sr-item.nav'); await pret(page, '#main .art');
+    await page.click('#sr-body .sr-item.nav'); await pret(page, '#main_PREMIER .art');
     ok('résultat -> coureur', (await hash()).startsWith('#coureur/'), await hash());
     await page.goBack(); await page.waitForSelector('#sr-body .sr-item.nav');
     ok('retour -> recherche conservée', (await page.$eval('#sr-q', e => e.value)) === 'paul epure', await hash());
@@ -414,39 +421,39 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const slugs = await page.evaluate(c => c.map(([n]) => slugEquipe(n)), couples);
     ok('miroir JS de netutil.slugify : couples du SPEC', couples.every(([, att], i) => slugs[i] === att), couples.map(([n, att], i) => [n, att, slugs[i]]).filter(x => x[1] !== x[2]));
     ok('id équipe-saison depuis un libellé brut', await page.evaluate(() => idEquipeSaison("Groupama - FDJ", 2025) === "groupama-fdj-2025" && idEquipeSaison("---", 2025) === null));
-    await visite(page, '#equipe/bravo-cycling-2023', '#main .art');
+    await visite(page, '#equipe/bravo-cycling-2023', '#main_PREMIER .art');
     ok("équipe-saison d'une lignée : redirigée vers la lignée", (await hash()) === '#equipe/Q99900110?s=2023', await hash());
     ok('lignée : titre', /^Bravo Cycling/.test(await titre()), await titre());
-    ok('article de lignée : maillot WorldDB dans l\'infobox', (await page.$$('#main .hero-maillot img')).length === 1);
-    ok('article : source du maillot en info (title / data-src)', (await page.$$('#main .hero-maillot img[data-src="WorldDB"]')).length === 1);
+    ok('article de lignée : maillot WorldDB dans l\'infobox', (await page.$$('#main_PREMIER .hero-maillot img')).length === 1);
+    ok('article : source du maillot en info (title / data-src)', (await page.$$('#main_PREMIER .hero-maillot img[data-src="WorldDB"]')).length === 1);
     ok('lignée : sélecteur de saison sur 2023', (await page.$eval('#eq-an', e => e.options[e.selectedIndex].text)) === 'Saison 2023');
     await page.selectOption('#eq-an', { index: 0 }); await page.waitForTimeout(300);
     ok("changement de saison : route remplacée", (await hash()).startsWith('#equipe/Q99900110?s=') && (await page.$$('#qtabs .subtab')).length >= 3, await hash());
     ok("lignée : coureur cliquable dans l'effectif", (await page.$$('#qcontent [data-rider]')).length > 0);
-    await visite(page, '#equipe/charlie-team-2026', '#main .art');
+    await visite(page, '#equipe/charlie-team-2026', '#main_PREMIER .art');
     ok('équipe-saison sans lignée : pas de redirection', (await hash()) === '#equipe/charlie-team-2026', await hash());
     ok('équipe-saison sans lignée : « Même nom en » avec liens', (await page.$$('.meme-nom a')).length >= 1, await page.$$eval('.meme-nom a', l => l.map(a => a.getAttribute('href'))));
-    await visite(page, '#equipe/france-2024', '#main .art');
-    ok('article sélection nationale : tenue de l\'équipe nationale', (await page.$$('#main .hero-maillot img')).length === 1);
-    await visite(page, '#equipe/golf-team-2024', '#main .art');
-    ok('article : pas de maillot si le code UCI diffère', (await page.$$('#main .hero-maillot')).length === 0);
-    await visite(page, '#equipe/zzz-2024', '#main .pg');
-    ok('équipe inconnue : message propre', (await page.$eval('#main', e => e.textContent)).includes('introuvable'));
+    await visite(page, '#equipe/france-2024', '#main_PREMIER .art');
+    ok('article sélection nationale : tenue de l\'équipe nationale', (await page.$$('#main_PREMIER .hero-maillot img')).length === 1);
+    await visite(page, '#equipe/golf-team-2024', '#main_PREMIER .art');
+    ok('article : pas de maillot si le code UCI diffère', (await page.$$('#main_PREMIER .hero-maillot')).length === 0);
+    await visite(page, '#equipe/zzz-2024', '#main_PREMIER .pg');
+    ok('équipe inconnue : message propre', (await page.$eval('#main_PREMIER', e => e.textContent)).includes('introuvable'));
     await visite(page, '#equipes', '#eq-list .crow');
-    await page.click('#eq-list details[open] a.crow'); await pret(page, '#main .art');
+    await page.click('#eq-list details[open] a.crow'); await pret(page, '#main_PREMIER .art');
     ok('liste des équipes -> article', (await hash()).startsWith('#equipe/'), await hash());
-    await visite(page, '#course/fx-a24-tour-hc', '#main .art');
+    await visite(page, '#course/fx-a24-tour-hc', '#main_PREMIER .art');
     await page.waitForTimeout(400);
     ok('course : maillots distinctifs PCM Mod de l\'année dans le bloc Maillots', (await page.$$('.jerseys .jimg.pcm img')).length === 4, (await page.$$('.jerseys .jimg img')).length);
-    await visite(page, '#epreuve/' + encodeURIComponent('tour des maquettes fictif|FRA'), '#main .art');
-    ok('épreuve : maillots distinctifs PCM Mod dans l\'infobox', (await page.$$('#main .ep-maillots figure.pcm img')).length === 4 && (await page.$$('#main .ep-maillots img[data-src="PCM Mod"]')).length === 4);
-    await visite(page, '#epreuve/' + encodeURIComponent('omloop de demonstration fictif|BEL'), '#main .art');
-    ok('épreuve sans correspondance : pas de maillots', (await page.$$('#main .ep-maillots')).length === 0);
+    await visite(page, '#epreuve/' + encodeURIComponent('tour des maquettes fictif|FRA'), '#main_PREMIER .art');
+    ok('épreuve : maillots distinctifs PCM Mod dans l\'infobox', (await page.$$('#main_PREMIER .ep-maillots figure.pcm img')).length === 4 && (await page.$$('#main_PREMIER .ep-maillots img[data-src="PCM Mod"]')).length === 4);
+    await visite(page, '#epreuve/' + encodeURIComponent('omloop de demonstration fictif|BEL'), '#main_PREMIER .art');
+    ok('épreuve sans correspondance : pas de maillots', (await page.$$('#main_PREMIER .ep-maillots')).length === 0);
     // ---- étape 4d : bandeau d'équipe et bandeau d'épreuve ----
     const bandeauEq = async (id) => {
-      await visite(page, '#equipe/' + id, '#main .art');
+      await visite(page, '#equipe/' + id, '#main_PREMIER .art');
       return page.evaluate(() => {
-        const b = document.querySelector('#main .id-ban.eq-ban'), ib = document.querySelector('#main .infobox'), txt = e => (e ? e.textContent : '');
+        const b = document.querySelector('#main_PREMIER .id-ban.eq-ban'), ib = document.querySelector('#main_PREMIER .infobox'), txt = e => (e ? e.textContent : '');
         const h1 = b && b.querySelector('h1'), nom = txt(h1).trim();
         const ibTxt = txt(ib), pays = txt(b && b.querySelector('.art-sub')).trim();
         const niveaux = [...(b ? b.querySelectorAll('.hero-pills .pill') : [])].map(e => e.textContent.trim());
@@ -455,7 +462,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
             niveaux.some(n => /WorldTeam|ProTeam|Continentale/.test(n) && ibTxt.includes(n)) ? 'niveau' : ''].filter(Boolean),
           sels: document.querySelectorAll('#eq-an').length, selDansBan: b ? b.querySelectorAll('#eq-an').length : 0, selDansOnglet: document.querySelectorAll('#qcontent #eq-an').length,
           creds: document.querySelectorAll('#fiche-credit').length, cred: (document.getElementById('fiche-credit') || {}).textContent,
-          solo: document.querySelector('#main .rpage').classList.contains('solo'), aside: !!document.querySelector('#main .rside'), ibVide: ib ? !ib.textContent.trim() : null };
+          solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside'), ibVide: ib ? !ib.textContent.trim() : null };
       });
     };
     for (const [id, attendu] of [['Q99900110', { maillot: true }], ['Q99900100', {}], ['charlie-team-2026', {}], ['golf-team-2026', {}], ['france-2024', { maillot: true }]]) {
@@ -468,39 +475,39 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ok(`équipe ${id} : infobox vide => une colonne centrée (pas d'aside)`, b.solo === !b.aside, b);
     }
     {
-      await visite(page, '#equipe/Q99900110?s=2023', '#main .art');
+      await visite(page, '#equipe/Q99900110?s=2023', '#main_PREMIER .art');
       const n0 = await page.evaluate(() => history.length);
       await page.selectOption('#eq-an', { index: 0 }); await page.waitForTimeout(300);
       const h = await hash(), n1 = await page.evaluate(() => history.length);
       ok("équipe : changer de saison met ?s= dans le hash, sans entrée d'historique", /^#equipe\/Q99900110\?s=\d{4}$/.test(h) && !h.endsWith('s=2023') && n1 === n0, { h, n0, n1 });
       ok('équipe : la saison choisie est celle du sélecteur', await page.$eval('#eq-an', e => e.options[e.selectedIndex].text === 'Saison ' + new URLSearchParams(location.hash.split('?')[1]).get('s')));
-      await visite(page, '#equipe/Q99900100', '#main .art');
+      await visite(page, '#equipe/Q99900100', '#main_PREMIER .art');
       await page.click('#qtabs [data-qtab="palmares"]'); await page.waitForTimeout(250);
       const pal = await page.evaluate(() => ({ cartes: document.querySelectorAll('#qcontent .res').length, r1: document.querySelectorAll('#qcontent .res .rk.r1').length, filet: [...document.querySelectorAll('#qcontent .res')].filter(e => e.getAttribute('style') && e.getAttribute('style').includes('--cat:var(--c-')).length, grp: document.querySelectorAll('#qcontent .grp-d').length }));
       ok("équipe : palmarès en cartes à pastille de rang, regroupées par année", pal.cartes > 0 && pal.r1 === pal.cartes && pal.grp > 0, pal);
       console.log('INFO ', 'palmarès équipe : cartes à filet de catégorie', pal.filet, '/', pal.cartes);
-      await visite(page, '#equipe/Q99900110', '#main .art'); await page.click('#qtabs [data-qtab="mouvements"]'); await page.waitForTimeout(250);
+      await visite(page, '#equipe/Q99900110', '#main_PREMIER .art'); await page.click('#qtabs [data-qtab="mouvements"]'); await page.waitForTimeout(250);
       const mv = await page.evaluate(() => { const c = e => getComputedStyle(e).color; const i = document.querySelector('#qcontent .mv-col.in h3'), o = document.querySelector('#qcontent .mv-col.out h3'), col = document.querySelector('#qcontent .mv-col');
         return { i: i && c(i), o: o && c(o), carte: col ? getComputedStyle(col).borderTopWidth : null }; });
       ok('équipe : mouvements en cartes, en-têtes arrivées / départs colorés', !!mv.i && !!mv.o && mv.i !== mv.o && mv.carte === '1px', mv);
-      await visite(page, '#equipe/Q99900110', '#main .art');
+      await visite(page, '#equipe/Q99900110', '#main_PREMIER .art');
       const eff = await page.evaluate(() => ({ vic: [...document.querySelectorAll('#qcontent tbody tr')].map(r => r.lastElementChild).filter(td => /^\d+$/.test(td.textContent.trim())).every(td => td.querySelector('b')) }));
       ok('équipe : effectif, victoires > 0 en gras', eff.vic, eff);
-      const tj = await page.evaluate(() => { const t = [...document.querySelectorAll('#main .kpis .tile')].find(e => /Victoires/.test(e.textContent)); const v = t ? parseInt(t.querySelector('b').textContent, 10) : 0; return { tuile: !!t, v, jaune: t ? t.classList.contains('t-jaune') : null }; });
+      const tj = await page.evaluate(() => { const t = [...document.querySelectorAll('#main_PREMIER .kpis .tile')].find(e => /Victoires/.test(e.textContent)); const v = t ? parseInt(t.querySelector('b').textContent, 10) : 0; return { tuile: !!t, v, jaune: t ? t.classList.contains('t-jaune') : null }; });
       ok('équipe : tuile des victoires en jaune si > 0 (sinon neutre)', !tj.tuile || (tj.v > 0) === !!tj.jaune, tj);
     }
     {
       const EPR = '#epreuve/' + encodeURIComponent(conf.epreuve);
-      await visite(page, EPR, '#main .art'); await page.waitForTimeout(300);
+      await visite(page, EPR, '#main_PREMIER .art'); await page.waitForTimeout(300);
       const e = await page.evaluate(() => {
-        const b = document.querySelector('#main .une.ed-ban'), ib = document.querySelector('#main .infobox'), jeton = b && b.getAttribute('style');
+        const b = document.querySelector('#main_PREMIER .une.ed-ban'), ib = document.querySelector('#main_PREMIER .infobox'), jeton = b && b.getAttribute('style');
         const sub = b ? b.querySelector('.une-sub').textContent : '';
         const th = [...document.querySelector('#econtent tbody tr').querySelectorAll('.pal-p .dot')].map(d => d.className), l0 = document.querySelector('#econtent tbody tr'), l1 = document.querySelectorAll('#econtent tbody tr')[1];
         const fond = tr => tr ? getComputedStyle(tr.children[1]).backgroundColor : null, fp = tr => tr ? getComputedStyle(tr.children[0]).backgroundColor : null;
         return { ban: !!b, h1: !!(b && b.querySelector('h1').textContent.trim()), jeton, sub, ibDoublon: !!(ib && [...ib.querySelectorAll('dt')].some(d => /Pays|Classe actuelle|Éditions/.test(d.textContent))),
-          dots: th, derniere: l0 && l0.classList.contains('tr-last'), fond0: fond(l0), fond1: fond(l1), fp0: fp(l0), tuiles: [...document.querySelectorAll('#main .kpis .tile')].map(t => [t.querySelector('small').textContent, t.classList.contains('t-jaune')]),
-          creds: document.querySelectorAll('#fiche-credit').length, cred: (document.getElementById('fiche-credit') || {}).textContent, imgs: document.querySelectorAll('#main .ep-maillots img').length,
-          solo: document.querySelector('#main .rpage').classList.contains('solo'), aside: !!document.querySelector('#main .rside') };
+          dots: th, derniere: l0 && l0.classList.contains('tr-last'), fond0: fond(l0), fond1: fond(l1), fp0: fp(l0), tuiles: [...document.querySelectorAll('#main_PREMIER .kpis .tile')].map(t => [t.querySelector('small').textContent, t.classList.contains('t-jaune')]),
+          creds: document.querySelectorAll('#fiche-credit').length, cred: (document.getElementById('fiche-credit') || {}).textContent, imgs: document.querySelectorAll('#main_PREMIER .ep-maillots img').length,
+          solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside') };
       });
       ok("épreuve : bandeau coloré avec h1, couleur de catégorie par jeton (--cat)", e.ban && e.h1 && /--cat:\s*var\(--(c-[a-z0-9]+|accent)\)/.test(e.jeton || ''), e);
       ok("épreuve : bandeau = pays, éditions et période ; rien de répété dans l'infobox", /édition/.test(e.sub) && !e.ibDoublon, e);
@@ -509,13 +516,13 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ok("épreuve : aucun crédit hors de « Sources et méthode »", e.creds === 0, e);
       ok("épreuve : infobox vide => une colonne centrée", e.solo === !e.aside, e);
       ok("épreuve : tuile du coureur le plus titré en jaune (jamais celle du pays)", e.tuiles.every(([l, j]) => (/Coureur/.test(l)) === j), e.tuiles);
-      await visite(page, EPR, '#main .art'); await page.click('#etabs [data-etab="records"]'); await page.waitForTimeout(250);
+      await visite(page, EPR, '#main_PREMIER .art'); await page.click('#etabs [data-etab="records"]'); await page.waitForTimeout(250);
       const rc = await page.evaluate(() => ({ cartes: document.querySelectorAll('#econtent .rec-card').length, h: document.querySelectorAll('#econtent .rec-card > h2.h-sec').length }));
       ok("épreuve : records en cartes à titre h2.h-sec", rc.cartes > 0 && rc.cartes === rc.h, rc);
-      await visite(page, '#epreuve/' + encodeURIComponent('tour des maquettes fictif|FRA'), '#main .art');
-      ok('épreuve avec maillots : images PCM Mod', (await page.$$('#main .ep-maillots img[data-src="PCM Mod"]')).length > 0 && (await page.$$('#fiche-credit')).length === 0);
+      await visite(page, '#epreuve/' + encodeURIComponent('tour des maquettes fictif|FRA'), '#main_PREMIER .art');
+      ok('épreuve avec maillots : images PCM Mod', (await page.$$('#main_PREMIER .ep-maillots img[data-src="PCM Mod"]')).length > 0 && (await page.$$('#fiche-credit')).length === 0);
     }
-    await visite(page, '#course/fx-a24-tour-hc', '#main .art');
+    await visite(page, '#course/fx-a24-tour-hc', '#main_PREMIER .art');
     await page.click('#subtabs [data-sub="participants"]'); await page.waitForTimeout(600);
     const liensEq = await page.$$eval('#table .team-head a.tlink', l => l.map(a => a.getAttribute('href')));
     ok("participants : titre d'équipe cliquable (équipe existante seulement)", liensEq.length > 0 && liensEq.every(h => h.startsWith('#equipe/')), liensEq);
@@ -538,16 +545,16 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('participants : « Effectifs » referme tout', (await page.$$('#table .team-card.ouvert')).length === 0);
     await visite(page, '#recherche/bravo', '#sr-body .sr-item');
     ok('recherche : équipes et lignées cliquables', (await page.$$eval('#sr-body .sr-item.nav[data-sr="l"], #sr-body .sr-item.nav[data-sr="e"]', l => l.length)) > 0);
-    await page.click('#sr-body .sr-item.nav[data-sr="l"]'); await pret(page, '#main .art');
+    await page.click('#sr-body .sr-item.nav[data-sr="l"]'); await pret(page, '#main_PREMIER .art');
     ok('résultat lignée -> article', (await hash()).startsWith('#equipe/Q'), await hash());
     await visite(page, '#coureurs', '#co-list .crow');
     ok('annuaire : équipe cliquable', (await page.$$('#co-list .crow .tlink')).length > 0);
     // retour arrière sur coureur -> édition -> épreuve
-    await visite(page, '#coureur/epure-paul-19970711', '#main .art .tile');
+    await visite(page, '#coureur/epure-paul-19970711', '#main_PREMIER .art .tile');
     await page.click('[data-rtab="palmares"]'); await page.waitForSelector('.res');
-    await page.click('.res'); await pret(page, '#main .art');
+    await page.click('.res'); await pret(page, '#main_PREMIER .art');
     ok('palmarès -> édition', (await hash()).startsWith('#course/'), await hash());
-    await page.goBack(); await page.waitForSelector('#main .art .tile');
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .art .tile');
     ok('retour -> coureur', (await hash()).startsWith('#coureur/'), await hash());
     await ctx.close();
   }
@@ -592,7 +599,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const sr = await page.evaluate(() => ({ v: document.getElementById('sr-q').value, f: document.activeElement.id, c: document.getElementById('sr-q').selectionStart }));
       ok('page recherche : texte repris, focus, curseur à la fin', sr.v === 'ebau' && sr.f === 'sr-q' && sr.c === 4, sr);
       ok('page recherche : champ d\'en-tête masqué (pas de doublon)', !(await vis('#hsearch')));
-      await visite(page, '#classements/uci', '#main .pg');
+      await visite(page, '#classements/uci', '#main_PREMIER .pg');
       ok('#to-top absent en haut de page', !(await page.evaluate(() => document.getElementById('to-top').classList.contains('on'))));
       await page.evaluate(() => window.scrollTo(0, 3000)); await page.waitForTimeout(400);
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -613,48 +620,47 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       await visite(page, '#courses');
       ok('390 : #back-btn masqué sur #courses', !(await vis('#back-btn')));
       await page.goto('about:blank');   // ouverture directe : nouvelle page, aucune navigation préalable
-      await visite(page, '#coureur/' + conf.coureur, '#main .art');
-      ok('390 : #back-btn visible sur une fiche coureur', await vis('#back-btn'));
-      const bb = await page.$eval('#back-btn', e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
-      ok('#back-btn : zone tactile >= 40 px', bb[0] >= 40 && bb[1] >= 40, bb);
-      ok('390 : texte de la marque masqué sur une fiche', !(await vis('.brand span')));
-      // ouverture directe : retour = page parente
-      await page.click('#back-btn'); await page.waitForTimeout(500);
-      ok('ouverture directe de la fiche -> retour = page parente (#coureurs)', (await hash()).startsWith('#coureurs'), await hash());
-      // accueil -> fiche coureur -> retour = accueil
+      await visite(page, '#coureur/' + conf.coureur, '#main_PREMIER .art');
+      // décision 2A : la fiche est une feuille, fermée par ✕ comme au football (plus de bouton retour d'en-tête)
+      ok('390 : fiche en feuille avec ✕', await vis('.cm-croix'));
+      const bb = await page.$eval('.cm-croix', e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
+      ok('✕ : zone tactile >= 40 px', bb[0] >= 40 && bb[1] >= 40, bb);
+      // ouverture directe : ✕ = page de fond
+      await page.click('.cm-croix'); await page.waitForTimeout(500);
+      ok('ouverture directe de la fiche -> ✕ = page de fond (#coureurs)', (await hash()).startsWith('#coureurs') && !(await page.$('.cm-fond')), await hash());
+      // accueil -> fiche coureur -> ✕ = accueil
       await visite(page, '#/');
-      await page.evaluate(id => go('#coureur/' + id), conf.coureur); await page.waitForSelector('#main .art'); await page.waitForTimeout(300);
-      ok('accueil -> fiche : bouton retour visible', await vis('#back-btn'));
-      await page.click('#back-btn'); await page.waitForSelector('#main .home'); await page.waitForTimeout(300);
-      ok('accueil -> fiche -> retour = accueil', ['', '#/'].includes(await hash()), await hash());
+      await page.evaluate(id => go('#coureur/' + id), conf.coureur); await page.waitForSelector('#main_PREMIER .art'); await page.waitForTimeout(300);
+      await page.click('.cm-croix'); await page.waitForSelector('#main_PREMIER .jpage'); await page.waitForTimeout(300);
+      ok('accueil -> fiche -> ✕ = accueil', ['', '#/'].includes(await hash()), await hash());
       // sous-navigation
       await visite(page, '#courses/2026');
-      ok('.secnav sur #courses/2026', (await page.$$('#main .secnav')).length === 1 && (await page.$$('#main .secnav [aria-current="page"]')).length === 1);
+      ok('.secnav sur #courses/2026', (await page.$$('#main_PREMIER .secnav')).length === 1 && (await page.$$('#main_PREMIER .secnav [aria-current="page"]')).length === 1);
       const n0 = await page.evaluate(() => history.length);
       await page.click('.secnav-b:has-text("À venir")'); await page.waitForTimeout(500);
       ok('« À venir » : hash remplacé sans nouvelle entrée', (await hash()).startsWith('#courses/2026') && (await hash()).includes('vue=avenir') && (await page.evaluate(() => history.length)) === n0, [await hash(), n0]);
       ok('« À venir » : bouton actif', (await page.$eval('.secnav [aria-current="page"]', e => e.textContent)).startsWith('À venir'));
-      await visite(page, '#classements/uci', '#main .pg');
-      ok('.secnav sur #classements/uci', (await page.$$('#main .secnav')).length === 1);
+      await visite(page, '#classements/uci', '#main_PREMIER .pg');
+      ok('.secnav sur #classements/uci', (await page.$$('#main_PREMIER .secnav')).length === 1);
       await page.click('.secnav-b:has-text("FDJ")'); await page.waitForTimeout(400);
       ok('classements : FDJ via la sous-navigation', (await hash()) === '#classements/fdj', await hash());
-      await visite(page, '#coureurs', '#main .pg');
-      ok('.secnav sur #coureurs', (await page.$$('#main .secnav')).length === 1);
+      await visite(page, '#coureurs', '#main_PREMIER .pg');
+      ok('.secnav sur #coureurs', (await page.$$('#main_PREMIER .secnav')).length === 1);
       await ctx.close();
     }
     // fiche de course / édition (étape 4b) : bandeau coloré, infobox après le contenu sur mobile, podium 2-1-3, puces, pastilles, crédit unique
     for (const [w, h, suf] of [[390, 844, '390'], [1024, 800, '1024']]) {
       const { ctx, page } = await nouveauContexte(w, h);
       for (const id of ['fx-tour-test', 'fx-a24-tour-hc']) {
-        if (id === 'fx-a24-tour-hc') await visite(page, '#courses/2024', '#main .pg');   // l'index 2024 connu : pas de requête 404 vers data/races
-        await visite(page, '#course/' + id, '#main .art');
+        if (id === 'fx-a24-tour-hc') await visite(page, '#courses/2024', '#main_PREMIER .pg');   // l'index 2024 connu : pas de requête 404 vers data/races
+        await visite(page, '#course/' + id, '#main_PREMIER .art');
         await page.waitForTimeout(500);
         const b = await page.evaluate(() => {
-          const e = document.querySelector('#main .ed-ban');
+          const e = document.querySelector('#main_PREMIER .ed-ban');
           if (!e) return null;
           const T = s => { const x = document.querySelector(s); return x ? x.getBoundingClientRect() : null; };
-          const l = T('#table'), sc = T('#stage-chips'), ib = T('#main .infobox'), rm = T('#main .rmain');
-          const ibTxt = (document.querySelector('#main .infobox') || {}).textContent || '';
+          const l = T('#table'), sc = T('#stage-chips'), ib = T('#main_PREMIER .infobox'), rm = T('#main_PREMIER .rmain');
+          const ibTxt = (document.querySelector('#main_PREMIER .infobox') || {}).textContent || '';
           return { cat: e.getAttribute('style') || '', bg: getComputedStyle(e).backgroundImage.slice(0, 20), h1: !!e.querySelector('h1'), nom: e.querySelector('h1').textContent,
             prog: !!e.querySelector('.une-prog'), ibTop: ib && Math.round(ib.top), ibLeft: ib && Math.round(ib.left), rmLeft: rm && Math.round(rm.left), tblTop: l && Math.round(l.top),
             chipsTop: sc && Math.round(sc.top), ibDates: /Dates|Classe UCI|Pays/.test(ibTxt), ibTxt: ibTxt.slice(0, 120) };
@@ -665,7 +671,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
         if (w === 390) ok(`fiche ${id} 390 : infobox sous la liste des résultats`, !!b && b.ibTop > b.tblTop && (b.chipsTop == null || b.ibTop > b.chipsTop), b);
         else ok(`fiche ${id} 1024 : une colonne, infobox sous les résultats`, !!b && b.ibTop > b.tblTop, b);
       }
-      await visite(page, '#course/fx-a24-tour-hc', '#main .art'); await page.waitForTimeout(500);
+      await visite(page, '#course/fx-a24-tour-hc', '#main_PREMIER .art'); await page.waitForTimeout(500);
       const pod = await page.evaluate(() => {
         const c = [...document.querySelectorAll('#podium-slot .pod')];
         const r = c.map(e => ({ rk: e.querySelector('.pk').textContent.trim(), x: Math.round(e.getBoundingClientRect().left), t: Math.round(e.getBoundingClientRect().top), flag: !!e.querySelector('.flag'), lien: !!e.querySelector('a'), mj: !!e.querySelector('.mjs img.mj') }));
@@ -677,19 +683,19 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const pil = await page.evaluate(() => ['1', '2', '3'].map(n => { const e = document.querySelector('#table .rows .row .rk.r' + n); return e ? getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(e).borderRadius !== '0px' : false; }));
       ok(`fiche archive ${suf} : pastilles de rang 1-3 dans la liste`, pil.every(Boolean), pil);
       ok(`fiche archive ${suf} : aucun crédit sur la fiche`, (await page.$$('#fiche-credit, .foot-credits')).length === 0);
-      const j = await page.evaluate(() => { const g = document.querySelector('#main .jerseys'); return g ? { cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, img: Math.round(document.querySelector('.jersey .jimg').getBoundingClientRect().height) } : null; });
+      const j = await page.evaluate(() => { const g = document.querySelector('#main_PREMIER .jerseys'); return g ? { cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, img: Math.round(document.querySelector('.jersey .jimg').getBoundingClientRect().height) } : null; });
       ok(`fiche ${suf} : maillots distinctifs en grille ${w === 390 ? 2 : 4} colonnes, image de 48 px`, !!j && j.cols === (w === 390 ? 2 : 4) && j.img >= 46, j);
-      await visite(page, '#course/fx-tour-test', '#main .art'); await page.waitForTimeout(500);
+      await visite(page, '#course/fx-tour-test', '#main_PREMIER .art'); await page.waitForTimeout(500);
       const ch = await page.evaluate(() => {
         const box = document.getElementById('stage-chips'), a = box.querySelector('.stage-chip.active'), fin = box.querySelector('.stage-chip.fin');
         const R = box.getBoundingClientRect(), A = a.getBoundingClientRect();
         return { dansZone: A.left >= R.left - 1 && A.right <= R.right + 1, fin: !fin || [...box.children].pop() === fin, bg: getComputedStyle(a).backgroundColor, date: !!box.querySelector('.stage-chip span'), type: !!box.querySelector('.stage-chip i'), scrollY: Math.round(window.scrollY) };
       });
       ok(`fiche en cours ${suf} : puce active visible dans son conteneur, date et badge de type, page non défilée`, ch.dansZone && ch.date && ch.type && ch.scrollY === 0 && ch.bg !== 'rgba(0, 0, 0, 0)', ch);
-      await visite(page, '#course/fx-tour-test/7', '#main .art'); await page.waitForTimeout(400);
+      await visite(page, '#course/fx-tour-test/7', '#main_PREMIER .art'); await page.waitForTimeout(400);
       const ch7 = await page.evaluate(() => { const box = document.getElementById('stage-chips'), a = box.querySelector('.stage-chip.active'), R = box.getBoundingClientRect(), A = a.getBoundingClientRect(); return { ok: A.left >= R.left - 1 && A.right <= R.right + 1, sy: Math.round(window.scrollY) }; });
       ok(`fiche étape 7 ${suf} : puce active visible, page non défilée`, ch7.ok && ch7.sy === 0, ch7);
-      const eh = await page.evaluate(() => { const e = document.querySelector('#main .stage-head'); return e ? { h2: (e.querySelector('h2') || {}).textContent, vain: !!e.querySelector('.sc-win .nm .rlink'), temps: !!e.querySelector('.sc-tm') } : null; });
+      const eh = await page.evaluate(() => { const e = document.querySelector('#main_PREMIER .stage-head'); return e ? { h2: (e.querySelector('h2') || {}).textContent, vain: !!e.querySelector('.sc-win .nm .rlink'), temps: !!e.querySelector('.sc-tm') } : null; });
       ok(`fiche étape 7 ${suf} : carte d'étape avec vainqueur (nom, temps)`, !!eh && /^Étape 7/.test(eh.h2) && eh.vain && eh.temps, eh);
       await ctx.close();
     }
@@ -700,9 +706,9 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     for (const [w, h, suf] of [[390, 844, 'm'], [1024, 800, 'd']]) {
       const { ctx, page } = await nouveauContexte(w, h);
       const T = `coureur ${suf}`;
-      await visite(page, '#coureur/' + conf.coureur, '#main .art .tile'); await page.waitForTimeout(500);
+      await visite(page, '#coureur/' + conf.coureur, '#main_PREMIER .art .tile'); await page.waitForTimeout(500);
       const b = await page.evaluate(() => {
-        const ban = document.querySelector('#main .id-ban'), ib = document.querySelector('#main .infobox');
+        const ban = document.querySelector('#main_PREMIER .id-ban'), ib = document.querySelector('#main_PREMIER .infobox');
         const lib = ib ? [...ib.querySelectorAll('dt')].map(e => e.textContent.trim()) : [];
         const eq = ban && ban.querySelector('.id-eq a, .id-eq');
         const nomEq = ((ban && ban.querySelector('.id-eq a')) || {}).textContent || '';
@@ -714,8 +720,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
           lib, nomEq, ibTxt: ib ? ib.textContent : '', nat: ban && /France/.test((ban.querySelector('.art-sub') || {}).textContent || ''),
           eq: !!eq, mj: ban ? ban.querySelectorAll('.id-eq .mjs').length : 0, mjImg: ban ? ban.querySelectorAll('.id-eq .mjs img.mj').length : 0,
           tuileJaune: getComputedStyle(document.querySelector('.kpis .tile.t-jaune') || document.body).borderTopColor, tuileAcc: getComputedStyle(document.querySelectorAll('.kpis .tile')[1]).borderTopColor,
-          ibLeft: ib && Math.round(R(ib).left), rmLeft: Math.round(R(document.querySelector('#main .rmain')).left), banTop: ban && Math.round(R(ban).top), ibTop: ib && Math.round(R(ib).top),
-          banW: ban && Math.round(R(ban).width), mainW: Math.round(R(document.querySelector('#main .art')).width), sa };
+          ibLeft: ib && Math.round(R(ib).left), rmLeft: Math.round(R(document.querySelector('#main_PREMIER .rmain')).left), banTop: ban && Math.round(R(ban).top), ibTop: ib && Math.round(R(ib).top),
+          banW: ban && Math.round(R(ban).width), mainW: Math.round(R(document.querySelector('#main_PREMIER .art')).width), sa };
       });
       ok(`${T} : bandeau d'identité avec h1 et portrait (ou initiales)`, b.h1 && b.ph, b);
       ok(`${T} : portrait ${w === 390 ? 92 : 150} px de large`, b.phW === (w === 390 ? 92 : 150), b.phW);
@@ -726,7 +732,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       ok(`${T} : emplacement de maillot dans le bandeau`, b.mj === 1, b.mj);
       console.log('INFO ', T, ': maillot du bandeau chargé', b.mjImg);
       ok(`${T} : tuile Victoires à filet --jaune, autres neutres`, b.tuileJaune !== b.tuileAcc, [b.tuileJaune, b.tuileAcc]);
-      if (w === 1024) ok(`${T} : deux colonnes (contenu à gauche, infobox à droite) sous le bandeau pleine largeur`, b.ibLeft > b.rmLeft + 300 && b.banW >= b.mainW - 2 && b.ibTop >= b.banTop, b);
+      // feuille de 680 px au plus : une seule colonne, même sur grand écran
+      if (w === 1024) ok(`${T} : une seule colonne dans la feuille, infobox sous le bandeau`, Math.abs(b.ibLeft - b.rmLeft) <= 1 && b.ibTop >= b.banTop, b);
       else ok(`${T} : infobox sous le bandeau, une colonne`, b.ibLeft === b.rmLeft && b.ibTop > b.banTop, b);
       // aperçu : graphique des saisons
       const g = await page.evaluate(() => { const s = document.querySelector('#rcontent svg.bars'); return s ? { g: s.querySelectorAll('.bar-g').length, title: !!s.querySelector(':scope > title'), vb: s.getAttribute('viewBox'), w: Math.round(s.getBoundingClientRect().width), h: Math.round(s.getBoundingClientRect().height), v: s.querySelectorAll('.bv').length, an: s.querySelectorAll('.by').length,
@@ -759,13 +766,13 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     }
     {
       const { ctx, page } = await nouveauContexte(1024, 800);
-      await visite(page, '#coureur/demo-antoine-19960828', '#main .art .tile'); await page.waitForTimeout(400);
-      const u = await page.evaluate(() => ({ ban: !!document.querySelector('#main .id-ban h1'), bars: document.querySelectorAll('#rcontent svg.bars').length, saisons: Object.keys(state.cr.ent.saisons || {}).length,
-        ph: !!document.querySelector('#main .id-ban .hero-photo, #main .id-ban .hero-portrait'), cred: !!document.querySelector('#main .id-ban .id-ph .credit'), solo: document.querySelector('#main .rpage').classList.contains('solo'), aside: !!document.querySelector('#main .rside') }));
+      await visite(page, '#coureur/demo-antoine-19960828', '#main_PREMIER .art .tile'); await page.waitForTimeout(400);
+      const u = await page.evaluate(() => ({ ban: !!document.querySelector('#main_PREMIER .id-ban h1'), bars: document.querySelectorAll('#rcontent svg.bars').length, saisons: Object.keys(state.cr.ent.saisons || {}).length,
+        ph: !!document.querySelector('#main_PREMIER .id-ban .hero-photo, #main_PREMIER .id-ban .hero-portrait'), cred: !!document.querySelector('#main_PREMIER .id-ban .id-ph .credit'), solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside') }));
       ok('coureur d\'une seule saison : bandeau, pas de graphique des saisons, pas de crédit photo sans photo', u.ban && u.bars === 0 && u.saisons === 1 && u.ph && !u.cred, u);
       ok('infobox vide : pas d\'aside, une colonne centrée (htmlArticle sans infobox)', await page.evaluate(() => { const h = htmlArticle({ head: '', infobox: '', main: 'x' }); return h.includes('rpage solo') && !h.includes('rside'); }) && (u.solo === !u.aside));
-      await visite(page, '#coureur/wd-Q99900301', '#main .art .tile'); await page.waitForTimeout(300);
-      const wd = await page.evaluate(() => { const ban = document.querySelector('#main .id-ban'), ib = document.querySelector('#main .infobox'); return { h1: !!(ban && ban.querySelector('h1').textContent.trim()), ph: !!(ban && ban.querySelector('.hero-photo, .hero-portrait')), ibPh: ib ? ib.querySelectorAll('.hero-portrait, .hero-photo').length : 0, nat: !!(ban && ban.querySelector('.art-sub .flag')) }; });
+      await visite(page, '#coureur/wd-Q99900301', '#main_PREMIER .art .tile'); await page.waitForTimeout(300);
+      const wd = await page.evaluate(() => { const ban = document.querySelector('#main_PREMIER .id-ban'), ib = document.querySelector('#main_PREMIER .infobox'); return { h1: !!(ban && ban.querySelector('h1').textContent.trim()), ph: !!(ban && ban.querySelector('.hero-photo, .hero-portrait')), ibPh: ib ? ib.querySelectorAll('.hero-portrait, .hero-photo').length : 0, nat: !!(ban && ban.querySelector('.art-sub .flag')) }; });
       ok('fiche légère wd-Q… : bandeau d\'identité (h1, initiales, nationalité), rien dans l\'infobox', wd.h1 && wd.ph && wd.ibPh === 0 && wd.nat, wd);
       await ctx.close();
     }
@@ -789,8 +796,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       for (const [h, onglet] of vues) {
         await visite(page, h); await page.waitForTimeout(250);
         for (const sel of [].concat(onglet || [])) { const b = await page.$(sel); if (b) { await b.click(); await page.waitForTimeout(250); } }
-        await page.$$eval('#main details', l => l.forEach(d => { d.open = true; }));
-        const r = await page.$$eval('#main .tbl-wrap', l => ({ n: l.length, x: l.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.scrollWidth - e.clientWidth) }));
+        await page.$$eval('#main_PREMIER details', l => l.forEach(d => { d.open = true; }));
+        const r = await page.$$eval('#main_PREMIER .tbl-wrap', l => ({ n: l.length, x: l.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.scrollWidth - e.clientWidth) }));
         n += r.n;
         if (r.x.length) trop.push([h, onglet || '', r.x]);
       }
@@ -801,17 +808,17 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
   if (!conf.reel) {
     const { ctx, page } = await nouveauContexte(390, 844);
     await visite(page, '#classements/uci');
-    ok('classement UCI : « = » réservé aux ex æquo, titre composé par la page', (await page.$$eval('#main .mv', l => l.every(e => e.textContent.trim() !== '='))) && (await page.$eval('#main h2.h-sec', e => e.textContent)).startsWith('Classement UCI'));
+    ok('classement UCI : « = » réservé aux ex æquo, titre composé par la page', (await page.$$eval('#main_PREMIER .mv', l => l.every(e => e.textContent.trim() !== '='))) && (await page.$eval('#main_PREMIER h2.h-sec', e => e.textContent)).startsWith('Classement UCI'));
     const fr = await page.evaluate(() => [jourMois(1), jourMois(2), dateCourte('2026-05-01'), plage('2026-04-28', '2026-05-01'), statutCourt('DNF'), statutCourt('DNS'), statutCourt('OTL'), nomEquipeAff('Algeria', { nationale: true, pays: 'XXX' })]);
     ok('français : « 1er », Ab. / NP / HD ; sélection sans pays connu : libellé d\'origine', fr.join('|') === '1er|2|1er mai|28 avr. – 1er mai|Ab.|NP|HD|Algeria' || /^1er\|2\|1er mai\|.*1er mai\|Ab\.\|NP\|HD\|Algeria$/.test(fr.join('|')), fr);
     await visite(page, '#courses');
-    ok('courses : bloc « Sources et méthode » replié, avec les crédits dus', await page.$eval('#main details.src-page', d => !d.open && ['UCI', 'LNC', 'ASO', 'DirectVélo', 'Wikipédia', 'CC BY-SA', 'Wikidata', 'PCM Mod', 'WorldDB', 'Cyclingnews'].every(t => d.textContent.includes(t))));
+    ok('courses : bloc « Sources et méthode » replié, avec les crédits dus', await page.$eval('#main_PREMIER details.src-page', d => !d.open && ['UCI', 'LNC', 'ASO', 'DirectVélo', 'Wikipédia', 'CC BY-SA', 'Wikidata', 'PCM Mod', 'WorldDB', 'Cyclingnews'].every(t => d.textContent.includes(t))));
     await visite(page, '#courses?vue=avenir');
-    const av = await page.evaluate(() => courseAVenir().then(L => [L.length, document.querySelectorAll('#main .cal-item.future').length]));
+    const av = await page.evaluate(() => courseAVenir().then(L => [L.length, document.querySelectorAll('#main_PREMIER .cal-item.future').length]));
     ok('« À venir » : toutes les saisons du calendrier', av[0] > 0 && av[1] === av[0], av);
     const avantInconnue = erreurs.length;
-    await visite(page, '#course/uci-inconnue', '#main .pg');
-    const inc = await page.$eval('#main', e => e.textContent);
+    await visite(page, '#course/uci-inconnue', '#main_PREMIER .pg');
+    const inc = await page.$eval('#main_PREMIER', e => e.textContent);
     ok('course inconnue : « Course introuvable », sans adresse ni Réessayer', inc.includes('Course introuvable') && !/HTTP|\.json|Réessayer/.test(inc), inc.trim());
     erreurs.length = avantInconnue;   // 404 voulu
     await ctx.close();
@@ -827,7 +834,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     });
     ok('« À la une » : catégorie puis présence française, jamais un résultat ancien', u.join() === 'y,b', u);
     await visite(zs.page, '#courses');
-    ok('courses : drapeau accolé à chaque vainqueur, aucune pastille « FR »', await zs.page.$$eval('#main .cal-item b .rlink', l => l.length > 0 && l.every(a => a.closest('.small').querySelector('.flag'))) && (await zs.page.$$eval('#main .badge.fr', l => l.filter(b => b.textContent === 'FR').length)) === 0);
+    ok('courses : drapeau accolé à chaque vainqueur, aucune pastille « FR »', await zs.page.$$eval('#main_PREMIER .cal-item b .rlink', l => l.length > 0 && l.every(a => a.closest('.small').querySelector('.flag'))) && (await zs.page.$$eval('#main_PREMIER .badge.fr', l => l.filter(b => b.textContent === 'FR').length)) === 0);
     const tri = await zs.page.evaluate(() => chercher('de').then(L => L.filter(e => e.t === 'c').map(e => [e._n.split(' ').includes('de') ? 0 : 1, e.f === 'fr' ? 0 : 1])));
     ok('recherche : mot exact d\'abord, puis Français', tri.length > 1 && tri.every((x, i) => !i || tri[i - 1][0] < x[0] || (tri[i - 1][0] === x[0] && tri[i - 1][1] <= x[1])), tri.slice(0, 12));
     await zs.ctx.close();
@@ -835,13 +842,92 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const avant = erreurs.length;
     const p2c = await nouveauContexte(390, 844);
     await p2c.page.route('**/ranking.json', r => r.abort());
-    await visite(p2c.page, '#/'); await p2c.page.waitForSelector('#b-uci .errbox button');
+    await visite(p2c.page, '#classements/uci', '#main_PREMIER .errbox button');
     ok('panne du classement : message et « Réessayer »', true);
     await p2c.page.unroute('**/ranking.json');
-    await p2c.page.click('#b-uci .errbox button'); await p2c.page.waitForSelector('#b-uci .rows .row');
+    await p2c.page.click('#main_PREMIER .errbox button'); await p2c.page.waitForSelector('#main_PREMIER table, #main_PREMIER .rows .row');
     ok('après le retour du réseau, le classement s\'affiche', true);
+    await p2c.page.route('**/jours-*.json', r => r.abort());
+    await visite(p2c.page, '#/?j=2026-07-20'); await p2c.page.waitForSelector('#jour .errbox button');
+    await p2c.page.unroute('**/jours-*.json');
+    await p2c.page.click('#jour .errbox button'); await p2c.page.waitForSelector('#jour .jc');
+    ok('panne du calendrier : « Réessayer » puis le jour s\'affiche', true);
     await p2c.ctx.close();
     erreurs.length = avant;   // les erreurs provoquées exprès ne comptent pas
+  }
+
+  /* ---------- étape 3 : feuilles, retour, liens, favoris, actualisation, vue par jour ---------- */
+  if (!conf.reel && conf.socle) {
+    const avantE3 = erreurs.length;
+    const toucher = (page, sel, dx, dy) => page.evaluate(([sel, dx, dy]) => {
+      const el = document.querySelector(sel), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + Math.min(20, r.height / 2);
+      const t = (X, Y) => new Touch({ identifier: 1, target: el, clientX: X, clientY: Y });
+      const ev = (n, X, Y) => el.dispatchEvent(new TouchEvent(n, { bubbles: true, cancelable: true, touches: n === 'touchend' ? [] : [t(X, Y)], changedTouches: [t(X, Y)] }));
+      ev('touchstart', x, y); for (let i = 1; i <= 8; i++) ev('touchmove', x + dx * i / 8, y + dy * i / 8); ev('touchend', x + dx, y + dy);
+    }, [sel, dx, dy]);
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    await servirSocle(ctx);
+    await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
+    const page = await ctx.newPage();
+    page.on('pageerror', e => erreurs.push(`[pageerror] ${e.message}`));
+    const att = () => page.waitForTimeout(700);
+    const et = () => page.evaluate(() => ({ h: location.hash, n: window.Commun.feuilles.nombre(), lib: (document.getElementById('jb-lib') || {}).textContent }));
+    const aller = async h => { await page.goto('about:blank'); await page.goto(url(h)); await page.waitForSelector('#main .jpage, #main .pg, .fe-page .art'); await att(); };
+
+    // jour de course par étapes, glissement
+    await aller('#/?j=2026-07-08');
+    const jc = await page.$$eval('#jour .jc', l => l.map(d => d.textContent.replace(/\s+/g, ' ')));
+    ok('jour d\'une course par étapes : étape, vainqueur, lien vers la course', jc.length >= 1 && jc.some(t => /Étape \d/.test(t) && /Vainqueur/.test(t) && /Voir la course/.test(t)), jc.map(t => t.slice(0, 90)));
+    await toucher(page, '#jour', -160, 0); await att();
+    ok('glisser vers la gauche = jour suivant', (await et()).h === '#/?j=2026-07-09', await et());
+    await toucher(page, '#jour', 160, 0); await att();
+    ok('glisser vers la droite = jour précédent', (await et()).h === '#/?j=2026-07-08', await et());
+    const n0 = await page.evaluate(() => history.length);
+    await page.click('[data-d="1"]'); await att();
+    ok('› change de jour sans entrée d\'historique', (await et()).h === '#/?j=2026-07-09' && (await page.evaluate(() => history.length)) === n0);
+    await aller('#/?j=2025-02-30');
+    ok('jour impossible dans l\'adresse : aujourd\'hui', (await et()).lib === "Aujourd'hui", await et());
+
+    // lien de notification à froid puis retour ; à chaud ; retour d'Android avec le menu
+    await aller('#course/fx-tour-test/7');
+    ok('lien à froid : une feuille sur la page de fond', (await et()).n === 1 && !!(await page.$('#main .pg')), await et());
+    await page.goBack(); await att();
+    ok('retour après un lien à froid : page de fond, pas hors du site', (await et()).n === 0 && (await et()).h.startsWith('#courses'), await et());
+    await page.evaluate(() => window.ouvrirLien('#course/fx-tour-test/7')); await att();
+    ok('ouvrirLien à chaud : la feuille s\'ouvre', (await et()).n === 1 && (await et()).h === '#course/fx-tour-test/7', await et());
+    await page.evaluate(() => state.vue.page.querySelector('[data-rider]').click()); await att();
+    ok('feuilles empilées : course puis coureur', (await et()).n === 2, await et());
+    await page.goBack(); await att();
+    ok('retour : ferme la feuille du dessus seulement', (await et()).n === 1 && (await et()).h.startsWith('#course/'), await et());
+    await toucher(page, '.cm-feuille-tete', 0, 500); await page.waitForTimeout(900);
+    ok('glisser vers le bas depuis l\'en-tête ferme la fiche', (await et()).n === 0, await et());
+    await page.click('#menu-btn'); await att(); await page.goBack(); await att();
+    ok('retour avec le menu ouvert : ferme le menu, la page reste', !(await page.evaluate(() => window.Commun.menuOuvert())) && (await et()).h.startsWith('#courses'), await et());
+
+    // favoris : ajout, ordre, stockage corrompu
+    await aller('#coureur/epure-paul-19970711');
+    await page.click('.fe-etoile'); await aller('#coureurs');
+    ok('étoile : le coureur est en tête de la page Coureurs', (await page.$$eval('#main .fav-l .nm', l => l.map(a => a.textContent))).join() === 'Paul Épure');
+    for (const [nom, v] of [['illisible', '{'], ['objet', '{"a":1}'], ['entrées fausses', '[1,null,{"id":2},{"id":"x"}]']]) {
+      await page.evaluate(v => ['velo-favoris-coureurs', 'velo-favoris-equipes', 'velo-favoris-courses'].forEach(k => localStorage.setItem(k, v)), v);
+      await aller('#coureurs');
+      ok(`favoris corrompus (${nom}) : page entière, aucun favori`, (await page.$$('#main .fav')).length === 0 && (await page.$$('#co-list .crow')).length > 0);
+    }
+
+    // actualisation en panne : rien n'est perdu ; puis réussie
+    await aller('#course/fx-tour-test/7');
+    await page.evaluate(() => { state.vue.F.corps.scrollTop = 250; });
+    const lu = () => page.evaluate(() => [state.vue.page.textContent.length, Math.round(state.vue.F.corps.scrollTop)]);
+    const l0 = await lu();
+    await page.route('**/*.json', r => r.abort());
+    await page.click('.fe-actu'); await att();
+    ok('panne pendant l\'actualisation : même contenu, même défilement, message', (await lu()).join() === l0.join() && /Actualisation impossible/.test(await page.evaluate(() => document.body.textContent)), [l0, await lu()]);
+    await page.unroute('**/*.json');
+    await page.route('**/races/fx-tour-test.json', async r => { const rep = await r.fetch(), d = await rep.json(); d.name = 'Tour relu'; await r.fulfill({ json: d }); });
+    await page.click('.fe-actu'); await att();
+    ok('↻ : données relues, défilement gardé', (await page.evaluate(() => state.vue.page.querySelector('h1').textContent)).includes('Tour relu') && Math.abs((await lu())[1] - l0[1]) <= 2, await lu());
+    await ctx.close();
+    erreurs.length = avantE3;   // pannes provoquées exprès
   }
 
   await browser.close();
@@ -888,7 +974,7 @@ def main():
             "coureur2": "merlier-tim-19921030" if args.reel else ""}
     env = dict(os.environ, NODE_PATH=NODE_PATH, APERCU_CONF=json.dumps(conf))
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
-        f.write(SCRIPT_NODE)
+        f.write(SCRIPT_NODE.replace("#main_PREMIER", PREMIER))
         script = f.name
     try:
         r = subprocess.run(["node", script], env=env, capture_output=True, text=True, timeout=900)

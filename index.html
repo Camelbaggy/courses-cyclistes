@@ -72,7 +72,9 @@ header.top {
 .dnav a:hover { background: var(--s2); color: var(--tx); }
 .dnav a.on { color: var(--accent); background: var(--accent-soft); }
 .top-r { margin-left: auto; display: flex; align-items: center; gap: var(--sp1); min-width: 0; }
-#maj { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maj { min-height: 44px; min-width: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--s1); cursor: pointer; font: inherit; font-size: .7rem; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#maj[hidden] { display: none; }
+#maj.tourne { opacity: .5; }
 .bnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   background: var(--s1); border-top: 1px solid var(--line); padding: 0 var(--sai-r) var(--sai-b) var(--sai-l);
@@ -91,7 +93,7 @@ main { max-width: 1040px; margin: 0 auto; padding: var(--sp4) calc(var(--sp4) + 
   .bnav { display: none; }
   main { padding-top: var(--sp5); }
 }
-@media (max-width: 400px) { #maj { display: none; } }
+@media (max-width: 400px) { #maj .maj-h { display: none; } }
 
 /* ---------- cartes ---------- */
 .card {
@@ -278,7 +280,7 @@ details.nc summary { cursor: pointer; font-size: .8rem; font-weight: 700; color:
 
 /* ---------- navigation (étape 3) : recherche d'en-tête, retour mobile, sous-navigation, haut de page ---------- */
 .hs { display: none; position: relative; align-items: center; width: 240px; flex: 0 1 240px; min-width: 0; }
-@media (min-width: 880px) and (max-width: 1179px) { #maj { display: none; } body[data-back="1"] .brand span { display: none !important; } }
+@media (min-width: 880px) and (max-width: 1179px) { #maj .maj-h { display: none; } body[data-back="1"] .brand span { display: none !important; } }
 .hs svg { position: absolute; left: 11px; width: 16px; height: 16px; color: var(--tx3); pointer-events: none; }
 .hs input { width: 100%; height: 36px; padding: 0 12px 0 34px; border-radius: 99px; background: var(--s2); border: 1px solid var(--line); color: var(--tx); font: inherit; font-size: .88rem; }
 .hs input:focus { outline: none; border-color: var(--accent); }
@@ -631,8 +633,6 @@ a.res { color: var(--tx); text-decoration: none; }
 .tbl td > div.small { white-space: normal; min-width: 180px; }
 
 /* accueil */
-.home { display: grid; gap: var(--sp5); grid-template-columns: minmax(0, 1fr); }
-.home .col { display: contents; }
 .blk { min-width: 0; }
 .blk-h { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp3); margin-bottom: var(--sp2); }
 .blk-h h2 { font-size: 1rem; font-weight: 800; color: var(--tx); }
@@ -656,8 +656,6 @@ a.res { color: var(--tx); text-decoration: none; }
 .une-ligne { display: flex; align-items: center; gap: var(--sp2); margin-top: var(--sp3); font-size: .95rem; }
 .une-ligne .mjs { margin-left: auto; }
 .une-ligne .eq { font-size: .78rem; font-weight: 600; }
-.prochaine { min-height: 1.3em; font-size: .85rem; color: var(--tx2); padding: 0 var(--sp1); margin-top: calc(var(--sp3) * -1); }
-.prochaine b { color: var(--tx); }
 /* maillot d'équipe (rempli après chargement des fichiers PCM Mod / WorldDB ; absent = emplacement masqué) */
 .mjs { display: inline-block; height: 28px; flex: none; position: relative; }
 .mjs:empty { display: none; }
@@ -677,15 +675,6 @@ a.res { color: var(--tx); text-decoration: none; }
 .resume summary { cursor: pointer; font-size: .8rem; font-weight: 700; color: var(--accent); padding: 8px 0 4px; }
 .resume p { font-size: .9rem; line-height: 1.5; padding: 4px 0 2px; cursor: auto; }
 .mini.mini-cat { box-shadow: inset 4px 0 0 var(--cat, transparent); }
-.home .rows .row.uc:nth-child(-n+3) .rk { border-radius: 999px; color: #111827; padding: 2px 0; }
-.home .rows .row.uc:nth-child(1) .rk { background: var(--jaune); }
-.home .rows .row.uc:nth-child(2) .rk { background: var(--argent); }
-.home .rows .row.uc:nth-child(3) .rk { background: var(--bronze); }
-.home-count .kpis { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp2); }
-.home-count .kpis .tile { padding: 6px 4px 8px; text-align: center; }
-.home-count .kpis .tile:last-child:nth-child(odd) { grid-column: auto; }
-.home-count .kpis .tile b { display: block; font-size: 1.05rem; }
-.home-count .kpis .tile small { font-size: .6rem; }
 .summary.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .minis { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r2); overflow: hidden; }
 .mini { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: var(--sp2); align-items: center; width: 100%; text-align: left; min-height: 52px;
@@ -696,12 +685,8 @@ button.mini:hover, a.mini:hover { background: var(--s2); }
 .mini .t { min-width: 0; }
 .mini .t b { display: block; font-size: .88rem; line-height: 1.25; overflow-wrap: anywhere; }
 .mini .t small { display: block; font-size: .74rem; color: var(--tx3); overflow-wrap: anywhere; }
-.home-count { text-align: center; }
 
 @media (min-width: 880px) {
-  .home { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--sp5) var(--sp6); align-items: start; }
-  .home .col { display: flex; flex-direction: column; gap: var(--sp5); min-width: 0; }
-  .home > .une, .home > .prochaine, .home > .home-count, .home > .blk { grid-column: 1 / -1; }
   
   .tools { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .tools .search { flex: 1 1 260px; width: auto; }
@@ -965,7 +950,7 @@ summary { display: flex; align-items: center; gap: 6px; }
 summary:not(.grp-d > summary)::before { content: "▸"; color: var(--tx3); }
 details[open] > summary:not(.grp-d > summary)::before { content: "▾"; }
 details.navbox > summary::before, .flt-more > summary::before, details.navbox[open] > summary::before, .flt-more[open] > summary::before { content: none; }
-.errbox button, .nb-a, .wiki-links a, .blk-h a, .meme-nom a, .src-page a, .prochaine a, .vide a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.errbox button, .nb-a, .wiki-links a, .blk-h a, .meme-nom a, .src-page a, .vide a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 .src-page a { min-width: 0; }
 .switch { min-width: 44px; }
 .rlink, .tlink { position: relative; }
@@ -984,12 +969,59 @@ details.pav .poi:first-of-type { border-top: 0; }
 .row .rlink, .hl .rlink { position: static; }
 .row .rlink::after, .hl .rlink::after { top: 0; bottom: 0; left: 0; right: 0; height: auto; transform: none; }
 .row .tlink, .hl .tlink { position: relative; z-index: 1; }
+/* un lien posé SOUS un nom (équipe, « Meilleur Français ») s'étend vers le bas seulement : il ne recouvre jamais le nom au-dessus */
+.tlink::after { top: -2px; transform: none; }
+.tbl td.tl .pal-p small .rlink { position: relative; }
+.tbl td.tl .pal-p small .rlink::after { top: -2px; bottom: auto; left: -2px; right: -2px; height: 44px; transform: none; }
 /* glissement entre onglets */
 .slide-l { animation: slide-l .22s ease-out; }
 .slide-r { animation: slide-r .22s ease-out; }
 @keyframes slide-l { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes slide-r { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .slide-l, .slide-r { animation: none; } }
+/* feuilles : mêmes marges que <main> ; les onglets collent en haut de la feuille */
+.fe-page { max-width: 1040px; margin: 0 auto; padding: var(--sp3) calc(var(--sp4) + var(--sai-r)) calc(var(--sp5) + var(--sai-b)) calc(var(--sp4) + var(--sai-l)); }
+.fe-page .subtabs.sticky { top: 0; }
+/* la feuille fait 680 px au plus : une seule colonne, comme au téléphone */
+.fe-page .rpage { display: flex; flex-direction: column; }
+.fe-page .rside { position: static; }
+.cm-corps.fe-corps { padding: 0; }
+.fe-titre { display: block; padding: 10px 0 2px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.fe-ouverte #to-top { display: none; }
+.jpage { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp3); }
+.jpage .jour-auj { display: contents; }
+.jpage .jour-auj[hidden] { display: none; }
+/* barre du jour : une seule pilule, comme au football */
+.jbarre { position: sticky; top: var(--bar-h); z-index: 20; margin: calc(-1 * var(--sp4)) 0 0; padding: var(--sp2) 0; background: var(--bg); }
+.jb-pil { position: relative; display: flex; align-items: center; background: var(--s1); border: 1px solid var(--line); border-radius: 999px; }
+.jb-pil button { display: flex; align-items: center; justify-content: center; min-height: 44px; border: 0; border-radius: 999px; background: none; color: var(--tx); font: inherit; cursor: pointer; }
+.jb-fl { width: 44px; flex: none; }
+.jb-lib { flex: 1; min-width: 0; gap: 6px; font-weight: 700; }
+.jbarre svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.jb-lib svg { width: 14px; height: 14px; color: var(--tx3); }
+#jb-input { position: absolute; left: 48px; width: calc(100% - 96px); top: 0; height: 100%; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.jliste { display: flex; flex-direction: column; gap: var(--sp3); min-height: 120px; }
+.jc { background: var(--s1); border: 1px solid var(--line); border-left: 4px solid var(--cat, var(--accent)); border-radius: var(--r2); overflow: hidden; }
+.jc > summary { display: flex; align-items: center; gap: var(--sp2); min-height: 52px; padding: var(--sp2) var(--sp3); cursor: pointer; list-style: none; }
+.jc > summary::-webkit-details-marker { display: none; }
+details.jc > summary::before { content: none !important; }
+.jc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.jc-t small { color: var(--tx3); font-size: .8rem; }
+.jc-chev { flex: none; width: 14px; height: 9px; fill: none; stroke: var(--tx3); stroke-width: 2; }
+.jc[open] .jc-chev { transform: rotate(180deg); }
+.jc-corps { border-top: 1px solid var(--line); }
+.jl { display: flex; gap: var(--sp2); align-items: center; min-height: 44px; padding: 4px var(--sp3); }
+.jl-l { flex: none; width: 92px; color: var(--tx3); font-size: .8rem; }
+.jl-v { flex: 1; min-width: 0; }
+.jl-v small { display: inline-block; color: var(--tx3); font-size: .8rem; }
+.jl-t { padding: var(--sp2) var(--sp3) 0; color: var(--tx3); font-size: .85rem; }
+.jc-voir { display: flex; align-items: center; justify-content: center; min-height: 44px; border-top: 1px solid var(--line); font-weight: 700; color: var(--accent); text-decoration: none; }
+.fav { display: flex; flex-direction: column; gap: var(--sp2); }
+.fav-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); }
+.fav-org { min-height: 44px; padding: 0 var(--sp3); background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.fav-fls { display: flex; gap: var(--sp2); position: relative; z-index: 2; }
+.fav-fl { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--s2); color: var(--tx); font-size: 1.1rem; cursor: pointer; }
+.fav-fl:disabled { opacity: .35; cursor: default; }
 </style>
 </head>
 <body>
@@ -1001,15 +1033,15 @@ details.pav .poi:first-of-type { border-top: 0; }
     <a class="sport-lien" id="lien-foot" href="/coupes-europe/" hidden>Football</a>
     <button class="btn-ico" id="back-btn" data-action="back" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <a class="brand" href="#/" aria-label="Cyclisme, accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="16.5" r="3.6"/><circle cx="18" cy="16.5" r="3.6"/><path d="M6 16.5 9.6 8h5.2l3.2 8.5M9.6 8H7.4M14.8 8l-3.1 8.5h-5.7"/></svg><span>Cyclisme</span></a>
-    <nav class="dnav" id="dnav" aria-label="Navigation principale"><a href="#/" data-nav="accueil">Accueil</a><a href="#courses" data-nav="courses">Courses</a><a href="#equipes" data-nav="equipes">Équipes</a><a href="#coureurs" data-nav="coureurs">Coureurs</a><a href="#classements" data-nav="classements">Classements</a></nav>
-    <div class="top-r"><span id="maj"></span>
+    <nav class="dnav" id="dnav" aria-label="Navigation principale"><a href="#/" data-nav="accueil">Courses du jour</a><a href="#courses" data-nav="courses">Courses</a><a href="#equipes" data-nav="equipes">Équipes</a><a href="#coureurs" data-nav="coureurs">Coureurs</a><a href="#classements" data-nav="classements">Classements</a></nav>
+    <div class="top-r"><button type="button" id="maj" data-action="actualiser" hidden></button>
       <label class="hs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><input type="search" id="hsearch" placeholder="Coureur, équipe, course…" aria-label="Rechercher un coureur, une équipe ou une course" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <button class="btn-ico" id="open-search" data-action="search" aria-label="Rechercher un coureur, une équipe ou une course"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg></button></div>
   </div>
 </header>
 <main id="main" tabindex="-1"><div class="loading">Chargement…</div></main>
 <button id="to-top" aria-label="Haut de page" title="Haut de page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-<nav class="bnav" id="bnav" aria-label="Navigation mobile"><a href="#/" data-nav="accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 3.8l8.5 7.2"/><path d="M5.5 9.8V20h4.2v-5.4h4.6V20h4.2V9.8"/></svg><span>Accueil</span></a><a href="#courses" data-nav="courses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3.5"/><path d="M5 4.5h12.5l-2.3 4 2.3 4H5"/></svg><span>Courses</span></a><a href="#equipes" data-nav="equipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.2" cy="9.2" r="2.4"/><path d="M17.2 14.2c2.4.3 4.3 2.4 4.3 5.3"/></svg><span>Équipes</span></a><a href="#coureurs" data-nav="coureurs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.8" r="3.9"/><path d="M4.2 21c0-4.3 3.5-7.6 7.8-7.6s7.8 3.3 7.8 7.6"/></svg><span>Coureurs</span></a><a href="#classements" data-nav="classements"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20.5h16"/><rect x="4.5" y="12" width="4.6" height="8.5" rx="1"/><rect x="9.7" y="4.5" width="4.6" height="16" rx="1"/><rect x="14.9" y="9" width="4.6" height="11.5" rx="1"/></svg><span>Classements</span></a></nav>
+<nav class="bnav" id="bnav" aria-label="Navigation mobile"><a href="#/" data-nav="accueil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 3.8l8.5 7.2"/><path d="M5.5 9.8V20h4.2v-5.4h4.6V20h4.2V9.8"/></svg><span>Du jour</span></a><a href="#courses" data-nav="courses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V3.5"/><path d="M5 4.5h12.5l-2.3 4 2.3 4H5"/></svg><span>Courses</span></a><a href="#equipes" data-nav="equipes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.1"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.2" cy="9.2" r="2.4"/><path d="M17.2 14.2c2.4.3 4.3 2.4 4.3 5.3"/></svg><span>Équipes</span></a><a href="#coureurs" data-nav="coureurs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.8" r="3.9"/><path d="M4.2 21c0-4.3 3.5-7.6 7.8-7.6s7.8 3.3 7.8 7.6"/></svg><span>Coureurs</span></a><a href="#classements" data-nav="classements"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20.5h16"/><rect x="4.5" y="12" width="4.6" height="8.5" rx="1"/><rect x="9.7" y="4.5" width="4.6" height="16" rx="1"/><rect x="14.9" y="9" width="4.6" height="11.5" rx="1"/></svg><span>Classements</span></a></nav>
 
 <script>
 "use strict";
@@ -1146,12 +1178,14 @@ const cache = {
 function urlDonnee(chemin) {
   return chemin.startsWith("archives/") ? `${BASE_ARCHIVES}/${chemin.slice(9)}` : `${BASE}/${chemin}`;
 }
-async function charger(chemin) {
-  if (cache.has(chemin)) return cache.get(chemin);
-  const url = urlDonnee(chemin);
+/** Fichier publié une fois pour toutes (jamais relu). */
+function immuable(chemin) {
   const rel = chemin.startsWith("archives/") ? chemin.slice(9) : chemin;
-  const immuable = /^\d{4}\/races\//.test(rel) || /^entites\/classements\/\d{4}\/(?!index\.json$|etat\.json$)/.test(rel) || /^entites\/editions_pre2009\//.test(rel) || /^sources\/bdd_pre2009\/editions\//.test(rel);
-  const p = fetch(url, { cache: immuable ? "default" : "no-cache" }).then(r => {
+  return /^\d{4}\/races\//.test(rel) || /^entites\/classements\/\d{4}\/(?!index\.json$|etat\.json$)/.test(rel) || /^entites\/editions_pre2009\//.test(rel) || /^sources\/bdd_pre2009\/editions\//.test(rel);
+}
+function lireReseau(chemin) {
+  const url = urlDonnee(chemin);
+  return fetch(url, { cache: immuable(chemin) ? "default" : "no-cache" }).then(r => {
     if (!r.ok) { const e = new Error(`HTTP ${r.status} pour ${url}`); e.status = r.status; throw e; }
     return r.json();
   }, err => {   // réseau, CORS, site injoignable (pas de statut HTTP)
@@ -1160,6 +1194,10 @@ async function charger(chemin) {
     e.reseau = true;
     throw e;
   });
+}
+async function charger(chemin) {
+  if (cache.has(chemin)) return cache.get(chemin);
+  const p = lireReseau(chemin);
   cache.set(chemin, p);
   p.catch(() => cache.delete(chemin));   // une erreur n'est pas mise en cache
   return p;
@@ -1176,7 +1214,7 @@ function plink(id, texte, ctx) {
 
 const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, current: null,
   // page affichée : route, jeton (une page lente qui finit après une navigation ne dessine plus), saison de contexte des liens coureur
-  route: null, routeTok: 0, prof: 0, premiere: true, focusSr: false, ctxPage: null, restaurer: null, seq: 0,
+  route: null, routeTok: 0, pile: [], vue: null, fond: {}, kAct: null, hashAct: null, prof: 0, premiere: true, focusSr: false, ctxPage: null, restaurer: null, seq: 0,
   // fiche course
   course: null, sel: null, sub: null, subVoulu: null, frOnly: false, partTous: false, partOuv: {}, limit: 50, courseArchive: null,
   // classements
@@ -1292,6 +1330,7 @@ function drapeauIso3(n) {
   const h = DRAPEAUX_HIST[String(n || "").toLowerCase()];      // pays disparu : drapeau et nom d'époque
   return h ? flag("h-" + String(n).toLowerCase(), h.nom) : `<span class="cc">${esc(n || "")}</span>`;
 }
+const drapeauIso3Code = n => ISO3[n] || (DRAPEAUX_HIST[String(n || "").toLowerCase()] ? "h-" + String(n).toLowerCase() : "");
 async function chargerRanking() {
   if (state.ranking !== undefined) return state.ranking;
   try { state.ranking = await charger("ranking.json"); }
@@ -1751,7 +1790,7 @@ function htmlArticle(o) {
 function navEdition(c) { return state.nav && state.nav.id === c.id ? state.nav.nav : null; }
 function renderFiche() {
   const c = state.course;
-  const body = document.getElementById("main");
+  const body = cible();
   if (!c || !state.route || state.route.nom !== "course") return;
   demanderEquipes(c);   // liens vers les articles d'équipe (une fois equipes/<année>.json chargé)
   const E = etapes(c);
@@ -1767,6 +1806,7 @@ function renderFiche() {
   const tabs = onglets(c, sel);
   if (!tabs.find(t => t.cle === state.sub)) state.sub = (tabs[0] || {}).cle || null;
   const entete = htmlEnteteEtape(c, stage, sel);
+  poserEtoile("courses", { id: (navEdition(c) || {}).cle || cleEdition(c.name, c.country), n: c.name, f: c.flag || "" });
   const tp = c.race_type === "stage_race" ? `<span class="badge ${c.status === "in_progress" ? "live" : ""}">${c.status === "in_progress" ? "en cours" : "terminée"}</span>` : "";
   const subtabs = tabs.length ? htmlOngletsCourse(c, tabs, state.sub) : "";
   const nPart = state.sub === "participants" ? participantsCourse(c).filter(x => !state.frOnly || (x.ref && x.ref.is_french)).length : 0;
@@ -2046,7 +2086,7 @@ function demanderEquipes(c) {
     const t = document.getElementById("table");
     if (t) t.innerHTML = renderTable(c, state.sel, state.sub);
     const p = document.getElementById("podium-slot"); if (p) p.innerHTML = htmlPodium(c);
-    const sh = document.querySelector("#main .stage-head"); if (sh) sh.outerHTML = htmlEnteteEtape(c, etapeCourante(c, state.sel), state.sel);
+    const sh = cible().querySelector(".stage-head"); if (sh) sh.outerHTML = htmlEnteteEtape(c, etapeCourante(c, state.sel), state.sel);
     majMaillotsAccueil();
   });
 }
@@ -2373,7 +2413,7 @@ async function chargerCourse(id) {
 }
 
 async function pageCourse(r, tok) {
-  const main = document.getElementById("main"), id = r.id, etape = r.etape;
+  const main = cible(), id = r.id, etape = r.etape;
   const ci = courseParId(id);
   titre(ci ? ci.name : "Course");
   if (!state.course || state.course.id !== id) {
@@ -2390,7 +2430,8 @@ async function pageCourse(r, tok) {
         ? '<div class="vide">Course introuvable.<br><a href="#courses">Voir les courses</a></div>' : messageErreur("Impossible de charger cette course.", "retry")}</div>`;
       return;
     }
-    state.frOnly = false; state.limit = 50; state.sub = null;
+    if (state.courseLue !== id) { state.frOnly = false; state.limit = 50; state.sub = null; }   // relue après actualisation : réglages gardés
+    state.courseLue = id;
   }
   const c = state.course;
   // contexte de saison des liens coureur : saison SPORTIVE de l'édition (année de sa date), pas le dossier d'archive (saison UCI)
@@ -2971,7 +3012,7 @@ function htmlSaison(cr) {
 const ONGLET_HTML = { apercu: htmlApercu, saison: htmlSaison, palmares: htmlPalmares, stats: htmlStats, carriere: htmlCarriere };
 
 function renderCoureur() {
-  const cr = state.cr, body = document.getElementById("main");
+  const cr = state.cr, body = cible();
   if (!cr || !state.route || state.route.nom !== "coureur") return;
   const h = identite(cr);
   titre(h.name || "Coureur");
@@ -2982,6 +3023,7 @@ function renderCoureur() {
   }
   if (!defs.some(d => d.k === state.rtab)) state.rtab = defs[0].k;
   const A = articleCoureur(cr);
+  poserEtoile("coureurs", { id: state.route.id, n: h.name, f: h.flag || "" });
   body.innerHTML = htmlArticle({ head: A.head, infobox: A.infobox,
     main: `${tuilesCoureur(cr)}${htmlOnglets(defs, state.rtab, "rtab", "rtabs", "rcontent")}<div class="tabcontent" id="rcontent" role="tabpanel"></div>` });
   majContenuCoureur();
@@ -3005,7 +3047,7 @@ function choisirOngletCoureur(k) {
   const tabs = document.getElementById("rtabs"), rc = document.getElementById("rcontent");
   if (tabs && rc) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = rc.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 
@@ -3029,7 +3071,7 @@ const DEFILANTS = ".subtabs, .chips, .secnav";
 function majFondus() { document.querySelectorAll(DEFILANTS).forEach(defilFondu); }
 document.addEventListener("scroll", e => { const t = e.target; if (t && t.matches && t.matches(DEFILANTS)) defilFondu(t); }, { capture: true, passive: true });
 window.addEventListener("resize", majFondus);
-new MutationObserver(() => requestAnimationFrame(majFondus)).observe(document.getElementById("main"), { childList: true, subtree: true });
+new MutationObserver(() => requestAnimationFrame(majFondus)).observe(document.body, { childList: true, subtree: true });
 
 /** Contexte de saison d'un lien coureur : « a2023 » (archive) / « c2027 » (Calendrier) ; défaut : saison en cours. */
 function contexteDe(s) {
@@ -3037,7 +3079,7 @@ function contexteDe(s) {
   return m ? { archive: m[1] === "a", saison: +m[2] } : { archive: false, saison: state.current };
 }
 async function pageCoureur(r, tok) {
-  const main = document.getElementById("main"), id = r.id;
+  const main = cible(), id = r.id;
   state.ctxPage = null;
   if (/^wd-Q\d+$/.test(id)) { await pageCoureurHistorique(r, tok); return; }
   if (state.coureurOuvert !== id) { state.rtab = state.rtabs[id] || "apercu"; state.rpal = { cat: "all", vic: false }; }
@@ -3064,7 +3106,7 @@ async function pageCoureur(r, tok) {
 }
 /** Coureur historique `wd-Q…` (palmarès Wikidata d'avant nos données) : fiche légère entites/coureurs_historiques/<NN>.json ; sinon page vide. */
 async function pageCoureurHistorique(r, tok) {
-  const main = document.getElementById("main"), id = r.id;
+  const main = cible(), id = r.id;
   titre("Coureur historique");
   main.innerHTML = `<article class="art">${squeletteCoureur()}</article>`;
   let f = null;
@@ -3076,6 +3118,7 @@ async function pageCoureurHistorique(r, tok) {
   if (tok !== state.routeTok) return;
   if (!f) { main.innerHTML = `<div class="pg"><div class="vide">Pas d'archives pour ce coureur</div></div>`; finPage(tok); return; }
   titre(f.name);
+  poserEtoile("coureurs", { id, n: f.name, f: f.flag || "" });
   const nat = [].concat(f.nationality || []);
   const naiss = f.birth_date ? dateWd(f.birth_date, f.birth_precision) : "", deces = f.death_date ? dateWd(f.death_date, f.death_precision) : "";
   const P = f.palmares_historique || [];
@@ -3241,7 +3284,7 @@ function htmlHistoriqueEpreuve(ep) {
 }
 const ONGLET_EPREUVE = { palmares: htmlPalmaresEpreuve, records: htmlRecordsEpreuve, historique: htmlHistoriqueEpreuve };
 function renderEpreuve() {
-  const ep = state.ep, body = document.getElementById("main");
+  const ep = state.ep, body = cible();
   if (!ep || !state.route || state.route.nom !== "epreuve") return;
   if (!ep.C) {
     titre("Épreuve");
@@ -3250,6 +3293,7 @@ function renderEpreuve() {
   }
   const C = ep.C, A = articleEpreuve(ep);
   titre(nomRecent(C, ep.cle));
+  poserEtoile("courses", { id: ep.cle, n: nomRecent(C, ep.cle), f: drapeauIso3Code(C.pays) });
   const defs = ongletsEpreuve(ep);
   if (!defs.length) { body.innerHTML = htmlArticle({ head: A.head, infobox: A.infobox, main: `${htmlVide("Aucune édition terminée dans nos données.")}`, navbox: A.navbox }); return; }
   if (!defs.some(d => d.k === state.etab)) state.etab = defs[0].k;
@@ -3273,11 +3317,11 @@ function choisirOngletEpreuve(k) {
   const tabs = document.getElementById("etabs"), ec = document.getElementById("econtent");
   if (tabs && ec) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = ec.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 async function pageEpreuve(r, tok) {
-  const main = document.getElementById("main"), cle = r.cle;
+  const main = cible(), cle = r.cle;
   state.ctxPage = null;
   titre("Épreuve");
   if (state.epreuveOuverte !== cle) state.etab = state.etabs[cle] || "palmares";
@@ -3530,7 +3574,7 @@ function navboxEquipe(eq) {
   return rows.length ? htmlNavbox(eq.nom, rows.join(""), false) : "";
 }
 function renderEquipe() {
-  const eq = state.eq, body = document.getElementById("main"), r = state.route;
+  const eq = state.eq, body = cible(), r = state.route;
   if (!eq || !r || r.nom !== "equipe") return;
   if (eq.vide) {
     titre("Équipe");
@@ -3539,6 +3583,7 @@ function renderEquipe() {
   }
   eq.y = r.s != null && eq.saisons[r.s] ? r.s : eq.annees[0];
   titre(eq.type === "lignee" ? eq.nom : `${eq.nom} ${eq.y}`);
+  poserEtoile("equipes", { id: r.qid || r.id, n: eq.nom, f: drapeauIso3Code(eq.pays) });
   const A = articleEquipe(eq), defs = ongletsEquipe(eq);
   if (!defs.some(d => d.k === state.eqtab)) state.eqtab = (defs[0] || {}).k || "effectif";
   const meme = eq.memeNom && eq.memeNom.length
@@ -3564,11 +3609,11 @@ function choisirOngletEquipe(k) {
   const tabs = document.getElementById("qtabs"), qc = document.getElementById("qcontent");
   if (tabs && qc) {   // le contenu commence sous les onglets collants : on remonte si on a défilé plus bas
     const limite = tabs.getBoundingClientRect().bottom, haut = qc.getBoundingClientRect().top;
-    if (haut < limite) window.scrollBy(0, haut - limite - 8);
+    if (haut < limite) defileur().scrollBy(0, haut - limite - 8);
   }
 }
 async function pageArticleEquipe(r, tok) {
-  const main = document.getElementById("main"), cle = r.qid || r.id;
+  const main = cible(), cle = r.qid || r.id;
   state.ctxPage = null;
   titre("Équipe");
   if (state.equipeOuverte !== cle) state.eqtab = state.eqtabs[cle] || "effectif";
@@ -3738,7 +3783,7 @@ function parseRoute() {
   const chemin = i < 0 ? brut : brut.slice(0, i), q = new URLSearchParams(i < 0 ? "" : brut.slice(i + 1));
   const seg = chemin.replace(/^\/+/, "").split("/"), an = s => /^\d{4}$/.test(s || "") ? +s : null;
   switch (seg[0]) {
-    case "": return { nom: "accueil", famille: "accueil" };
+    case "": return { nom: "accueil", famille: "accueil", j: jourValide(q.get("j")) ? q.get("j") : "" };
     case "courses": return { nom: "courses", famille: "courses", vue: seg[1] === "epreuves" ? "epreuves" : q.get("vue") === "avenir" ? "avenir" : "resultats",
       saison: an(seg[1]), cat: q.get("cat") || "all", pays: q.get("pays") || "", q: q.get("q") || "" };
     case "epreuve": { const cle = dec(chemin.replace(/^\/*epreuve\//, "")); return cle.length <= 200 && cle.includes("|") ? { nom: "epreuve", famille: "courses", cle } : { nom: "introuvable" }; }
@@ -3754,7 +3799,10 @@ function parseRoute() {
     default: return { nom: "introuvable", famille: "" };
   }
 }
-function titre(t) { document.title = t ? `${t} · Cyclisme` : "Cyclisme"; }
+function titre(t) {
+  document.title = t ? `${t} · Cyclisme` : "Cyclisme";
+  const v = state.vue; if (v) { v.titre.textContent = t || ""; v.F.el.setAttribute("aria-label", t || "Fiche"); }
+}
 function majMenu(f) {
   document.querySelectorAll("[data-nav]").forEach(a => { const on = a.dataset.nav === f; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
 }
@@ -3783,33 +3831,195 @@ const scrollMemo = new Map();
 function nouvelleCle() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 /** Fin du dessin d'une page : retour arrière / avance = position de défilement mémorisée. */
 function finPage(tok) {
-  if (tok === state.routeTok && state.restaurer != null) { window.scrollTo(0, state.restaurer); state.restaurer = null; }
+  if (tok !== state.routeTok) return;
+  (state.vue || state.fond).fini = true;
+  if (state.restaurer != null) { defileur().scrollTo(0, state.restaurer); state.restaurer = null; }
 }
 const PAGES = { accueil: pageAccueil, courses: pageCourses, epreuve: pageEpreuve, course: pageCourse, equipes: pageEquipes, coureurs: pageCoureurs,
   coureur: pageCoureur, equipe: pageArticleEquipe, classements: pageClassements, recherche: pageRecherche, introuvable: pageIntrouvable };
-function routeur(opts) {
+
+/* ================== favoris (socle commun) ================== */
+const FAV = { coureurs: "velo-favoris-coureurs", equipes: "velo-favoris-equipes", courses: "velo-favoris-courses" };
+const favoris = type => (window.Commun && typeof window.Commun.favoris === "function" ? window.Commun.favoris(FAV[type], { max: 100 }) : null);
+const ETOILE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>';
+let favEdit = "";   // type en cours de réorganisation
+/** Étoile de la feuille au premier plan : `entree` = copie légère {id, n, f}. */
+function poserEtoile(type, entree) {
+  const v = state.vue, F = v && favoris(type);
+  if (!F) return;
+  if (!v.etoile) {
+    v.etoile = document.createElement("button"); v.etoile.type = "button"; v.etoile.className = "cm-action fe-etoile"; v.etoile.innerHTML = ETOILE;
+    v.etoile.addEventListener("click", () => { const { type: t, entree: e } = v.fav; favoris(t).bascule(e); majEtoile(v); });
+    v.F.actions.prepend(v.etoile);
+  }
+  v.fav = { type, entree };
+  majEtoile(v);
+}
+function majEtoile(v) {
+  if (!v.etoile || !v.fav) return;
+  const oui = favoris(v.fav.type).a(v.fav.entree.id);
+  v.etoile.setAttribute("aria-pressed", String(oui));
+  v.etoile.setAttribute("aria-label", oui ? "Retirer des favoris" : "Ajouter aux favoris");
+}
+const hrefFav = { coureurs: e => `#coureur/${e.id}`, equipes: e => `#equipe/${e.id}`, courses: e => hrefEpreuve(e.id) };
+function htmlFavoris(type) {
+  const F = favoris(type), L = (F ? F.liste() : []).filter(e => typeof e.id === "string" && typeof e.n === "string");
+  if (!L.length) return "";
+  const ed = favEdit === type && L.length > 1;
+  const b = (e, d, i) => `<button type="button" class="fav-fl" data-action="fav-dep" data-type="${type}" data-id="${esc(e.id)}" data-d="${d}" aria-label="${d < 0 ? "Monter" : "Descendre"} ${esc(e.n)}"${(d < 0 ? i === 0 : i === L.length - 1) ? " disabled" : ""}>${d < 0 ? "↑" : "↓"}</button>`;
+  return `<section class="fav"><div class="fav-tete"><h2 class="sec-h">Favoris</h2>${L.length > 1 ? `<button type="button" class="fav-org" data-action="fav-edit" data-type="${type}">${ed ? "Terminé" : "Réorganiser"}</button>` : ""}</div>
+    <div class="crows">${L.map((e, i) => `<div class="crow lk fav-l">${e.f ? flag(e.f, "") : "<span></span>"}<div><a class="nm stretch" href="${esc(hrefFav[type](e))}">${esc(e.n)}</a></div>${ed ? `<div class="fav-fls">${b(e, -1, i)}${b(e, 1, i)}</div>` : "<span></span>"}</div>`).join("")}</div></section>`;
+}
+const cacherFavoris = oui => cible().querySelectorAll(".fav-slot").forEach(n => { n.hidden = oui; });
+/** Emplacement rempli par majFavoris (page de fond comprise). */
+const slotFavoris = type => `<div class="fav-slot" data-fav="${type}">${htmlFavoris(type)}</div>`;
+function majFavoris() {
+  document.querySelectorAll(".fav-slot").forEach(n => { n.innerHTML = htmlFavoris(n.dataset.fav); });
+  if (state.vue) majEtoile(state.vue);
+}
+document.addEventListener("change", e => { if (e.target.id === "jb-input" && e.target.value) allerJour(e.target.value); });
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (d.matches && d.matches("details.jc")) { if (d.open) joursFermes.delete(d.dataset.jc); else joursFermes.add(d.dataset.jc); }
+}, true);
+function ecouterFavoris() { Object.keys(FAV).forEach(t => { const F = favoris(t); if (F && F.surChangement) F.surChangement(majFavoris); }); }
+
+/* ================== feuilles (socle commun) ================== */
+/* Comme au football : les fiches (course, épreuve, coureur, équipe) s'ouvrent en feuilles empilables par-dessus la page de fond. Une feuille = une entrée
+   d'historique ; le retour arrière ferme celle du dessus, la fermer revient à l'adresse d'avant. Sans le socle : les fiches restent des pages. */
+const FICHES = ["course", "epreuve", "coureur", "equipe"];
+/* feuille() rend null sans la feuille de style du socle : la page garde alors l'affichage en pages */
+const avecFeuilles = () => !!(window.Commun && typeof window.Commun.feuille === "function" && getComputedStyle(document.documentElement).getPropertyValue("--cm-composants").trim());
+/** Où dessine la page courante et ce qui défile : la feuille du dessus, sinon la page de fond. */
+const cible = () => (state.vue ? state.vue.page : document.getElementById("main"));
+const defileur = () => (state.vue ? state.vue.F.corps : window);
+/* Chaque vue garde son propre état (les fonctions de page lisent `state`) ; les identifiants des vues recouvertes sont mis de côté pour que
+   les recherches par identifiant ne trouvent que la vue du dessus. */
+const ETAT_VUE = ["route", "ctxPage", "course", "courseArchive", "sel", "sub", "subVoulu", "limit", "frOnly", "partTous", "partOuv", "partLogo", "partMaillot",
+  "cr", "rtab", "coureurOuvert", "rpal", "ep", "etab", "epreuveOuverte", "eq", "eqtab", "equipeOuverte", "tout", "limitListe", "nav", "courseLue"];
+function geler(el) { el.querySelectorAll("[id]").forEach(n => { n.dataset.gele = n.id; n.removeAttribute("id"); }); }
+function degeler(el) { el.querySelectorAll("[data-gele]").forEach(n => { n.id = n.dataset.gele; delete n.dataset.gele; }); }
+const racine = v => (v.F ? v.F.el : document.getElementById("main"));
+function mettreDeCote(v) {
+  v.etat = {}; ETAT_VUE.forEach(k => { v.etat[k] = state[k]; });
+  v.titreDoc = document.title;
+  geler(racine(v));
+}
+function reprendre(v) {
+  Object.assign(state, v.etat || {});
+  degeler(racine(v));
+  if (v.titreDoc) document.title = v.titreDoc;
+}
+/** Dessine la route `r` dans la vue du dessus (ou le fond). */
+function dessiner(r) {
   _debTimers.forEach(clearTimeout); _debTimers.clear();
   (state.aRetenter || []).splice(0).forEach(oubli => oubli());
-  const r = parseRoute();
   state.route = r;
-  const tok = ++state.routeTok;
-  if (!(opts && opts.garder)) {
-    const k = history.state && history.state.k;
-    if (k != null) state.restaurer = scrollMemo.has(k) ? scrollMemo.get(k) : null;   // retour / avance : on revient où on était
-    else {   // nouvelle page : en haut ; p = profondeur dans l'historique de cette visite (0 = première page chargée)
-      state.restaurer = null; window.scrollTo(0, 0);
-      history.replaceState({ k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 }, "", location.href);
-    }
-    state.premiere = false;
-    state.prof = (history.state && history.state.p) || 0;
-  }
-  majMenu(r.famille);
-  majNavigation(r);
+  const vue = state.vue || state.fond, tok = ++state.routeTok;
+  vue.r = r; vue.hash = location.hash; vue.fini = false;
+  if (!state.vue) { majMenu(r.famille); majNavigation(r); }
   Promise.resolve().then(() => PAGES[r.nom](r, tok)).catch(err => {
     console.error("Page en erreur :", err);
-    if (tok === state.routeTok) document.getElementById("main").innerHTML = `<div class="pg">${messageErreur(`Impossible d'afficher cette page.`, "retry")}</div>`;
+    if (tok === state.routeTok) cible().innerHTML = `<div class="pg">${messageErreur(`Impossible d'afficher cette page.`, "retry")}</div>`;
   });
 }
+/** Une vue qu'on retrouve et qui n'avait pas fini de se dessiner (recouverte en plein chargement) est redessinée. */
+function completer(v) {
+  state.routeTok++;
+  if (!v.fini || cible().querySelector('[aria-busy="true"], .loading, .sk')) { state.restaurer = v.F ? v.F.corps.scrollTop : window.scrollY; dessiner(v.r); }
+  else { document.querySelectorAll(DEFILANTS).forEach(defilFondu); majMaillotsAccueil(); }
+}
+function empiler(r, k, p) {
+  const dessous = state.vue || state.fond;
+  if (!state.vue) state.fond.y = window.scrollY;
+  mettreDeCote(dessous);
+  const v = { r, k, p };
+  v.F = window.Commun.feuille({ cle: `${r.nom}-${k}`, sport: "velo", etiquette: "Fiche", retour: false, surFermer: () => fermetureDemandee(v) });
+  v.titre = document.createElement("span"); v.titre.className = "fe-titre"; v.F.entete.appendChild(v.titre);
+  v.page = document.createElement("div"); v.page.className = "fe-page"; v.F.corps.classList.add("fe-corps"); v.F.corps.appendChild(v.page);
+  // glisser latéralement = onglet voisin (mêmes seuils que le football, ignoré sur les bandes et tableaux défilants)
+  const boutons = () => { const l = v.page.querySelector('.subtabs'); return l ? [...l.querySelectorAll(".subtab")] : []; };
+  window.Commun.glisserOnglets({ zone: v.F.corps, onglets: () => boutons().map((b, i) => i), courant: () => boutons().findIndex(b => b.classList.contains("active")),
+    aller: i => boutons()[i].click() });
+  const actu = document.createElement("button"); actu.type = "button"; actu.className = "cm-action fe-actu"; actu.setAttribute("aria-label", "Actualiser");
+  actu.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
+  actu.addEventListener("click", () => actualiser());
+  v.F.actions.prepend(actu);
+  state.pile.push(v); state.vue = v;
+  if (state.fond.hash == null) majMenu({ course: "courses", epreuve: "courses", coureur: "coureurs", equipe: "equipes" }[r.nom]);
+  document.body.classList.add("fe-ouverte");
+  v.F.ouvrir();
+  dessiner(r);
+}
+/** Retire les feuilles au-dessus des `n` premières (sans toucher à l'historique) et reprend la vue découverte. */
+function depiler(n) {
+  if (state.pile.length <= n) return;
+  while (state.pile.length > n) { const v = state.pile.pop(); v.ferme = true; v.F.fermer(); }
+  state.vue = state.pile[n - 1] || null;
+  if (state.vue) { reprendre(state.vue); completer(state.vue); return; }
+  document.body.classList.remove("fe-ouverte");
+  if (state.fond.hash == null) return;   // ouverture directe : le fond reste à dessiner (par l'appelant)
+  reprendre(state.fond);
+  majMenu(state.fond.r.famille); majNavigation(state.fond.r);
+  window.scrollTo(0, state.fond.y || 0);
+  completer(state.fond);
+}
+/* La page gère elle-même « retour » pour ses fiches (`retour: false` au socle) : chaque fiche a une adresse, donc son entrée d'historique, et les
+   liens reçus (notification, adresse saisie) arrivent déjà avec la leur. Le menu garde l'entrée du socle : tout replaceState repasse history.state. */
+/** Fermeture demandée par la feuille (✕, glissement, voile, Échap) : retour à l'adresse d'avant. */
+function fermetureDemandee(v) { if (!v.ferme) history.back(); }
+/** Fiche ouverte directement (lien reçu) : la page de fond est d'abord glissée dessous dans l'historique, pour que « retour » y mène au lieu de
+    quitter. Chrome peut ignorer une entrée ajoutée sans geste tant que rien n'a été touché ; au premier toucher elle redevient active. */
+function glisserFond(r) {
+  const adresse = location.href;
+  history.replaceState({ ...history.state, k: nouvelleCle(), p: 0 }, "", pageParente(r));
+  state.fond.k = history.state.k;
+  dessiner(parseRoute());
+  history.pushState({ k: nouvelleCle(), p: 1 }, "", adresse);
+}
+/** Changement d'adresse (ou rechargement de la vue courante avec `garder`). */
+function routeur(opts) {
+  const r = parseRoute();
+  if (opts && opts.garder) {
+    if (state.vue && !FICHES.includes(r.nom)) depiler(0);
+    state.hashAct = location.hash;
+    dessiner(r);
+    return;
+  }
+  if (avecFeuilles() && state.premiere && FICHES.includes(r.nom) && !(history.state && history.state.p)) {
+    state.premiere = false;
+    glisserFond(r);
+  }
+  let st = history.state;
+  const nouvelle = !st || st.k == null;
+  if (!nouvelle && st.k === state.kAct && location.hash === state.hashAct) return;   // popstate puis hashchange : une seule fois
+  if (nouvelle) {   // p = profondeur dans l'historique de cette visite (0 = première page chargée)
+    st = { ...history.state, k: nouvelleCle(), p: state.premiere ? 0 : state.prof + 1 };
+    history.replaceState(st, "", location.href);
+  }
+  const avant = state.prof;
+  state.premiere = false; state.prof = st.p || 0; state.kAct = st.k; state.hashAct = location.hash;
+  if (avecFeuilles()) {
+    const i = state.pile.findIndex(v => v.k === st.k);
+    if (i >= 0) { depiler(i + 1); return; }
+    if (state.fond.k === st.k && state.fond.hash === location.hash) { depiler(0); return; }
+    if (FICHES.includes(r.nom)) {
+      if (!nouvelle && state.prof < avant) depiler(0);   // retour vers une fiche qui n'est plus empilée
+      empiler(r, st.k, state.prof);
+      return;
+    }
+  }
+  if (state.vue) { while (state.pile.length) { const v = state.pile.pop(); v.ferme = true; v.F.fermer(); } state.vue = null; document.body.classList.remove("fe-ouverte"); if (state.fond.etat) reprendre(state.fond); }
+  state.restaurer = !nouvelle && scrollMemo.has(st.k) ? scrollMemo.get(st.k) : null;
+  if (nouvelle) window.scrollTo(0, 0);
+  state.fond.k = st.k;
+  dessiner(r);
+}
+/** Lien reçu de l'extérieur (notification de l'application), à chaud : ouvre l'adresse sans recharger. */
+window.ouvrirLien = url => {
+  const h = new URL(url, location.href).hash || "#/";
+  if (h !== location.hash) go(h);
+};
 async function pageIntrouvable(r, tok) {
   titre("Page introuvable");
   document.getElementById("main").innerHTML = `<div class="pg"><div class="vide">Cette page n'existe pas.<br><a href="#/">Retour à l'accueil</a></div></div>`;
@@ -3875,13 +4085,13 @@ function slotMaillot(equipe, date) {
 }
 function majMaillotsAccueil() {
   if (!state.route || !["accueil", "course", "courses", "coureur", "equipes"].includes(state.route.nom)) return;
-  document.querySelectorAll("#main .eqw[data-eqw]").forEach(sl => {
+  cible().querySelectorAll(".eqw[data-eqw]").forEach(sl => {
     const y = +sl.dataset.y;
     if (!y) return;
     demanderEquipesAn(y, majMaillotsAccueil);
     if (!sl.firstElementChild && equipeDeLibelle(sl.dataset.eqw, y)) sl.innerHTML = lienEquipe(sl.dataset.eqw, y, "rlink");
   });
-  document.querySelectorAll("#main .mjs[data-eq]").forEach(sl => {
+  cible().querySelectorAll(".mjs[data-eq]").forEach(sl => {
     const y = +sl.dataset.y;
     demanderEquipesAn(y, majMaillotsAccueil);
     const m = maillotDeLibelle(sl.dataset.eq, y);
@@ -3945,26 +4155,6 @@ function carteAccueil(it) {
     ${it.ai_summary ? `<details class="resume"><summary>Résumé</summary><p>${esc(it.ai_summary)}</p></details>` : ""}
   </article>`;
 }
-/** Ligne « Prochaine course » : première course à venir qui commence aujourd'hui ou plus tard ; vide sinon. */
-function htmlProchaine(L) {
-  const auj = new Date(), t0 = Date.UTC(auj.getFullYear(), auj.getMonth(), auj.getDate());
-  const u = L.find(x => { const p = pd(x.start_date); return p && Date.UTC(p.y, p.m - 1, p.d) >= t0; });
-  if (!u) return "";
-  const p = pd(u.start_date), n = Math.round((Date.UTC(p.y, p.m - 1, p.d) - t0) / 864e5);
-  return `Prochaine course : <b>${esc(u.name)}</b> · ${esc(plage(u.start_date, u.end_date))} · ${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}`;
-}
-function blocAvenir(L) {
-  const lignes = L.slice(0, 8).map(u => `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${esc(plage(u.start_date, u.end_date))}</span>
-    <span class="t"><b>${flag(u.flag, u.country)} ${esc(u.name)}</b></span>${catBadge(u.category, u.uci_class)}</div>`).join("");
-  const y = L.length ? L[0]._y : null;
-  return `<div class="blk-h"><h2>Courses à venir</h2><a href="${esc(hrefCourses({ saison: y, vue: "avenir" }))}">Calendrier</a></div>
-    ${L.length ? `<div class="minis">${lignes}</div>` : '<div class="empty card">Aucune course à venir dans le calendrier.</div>'}`;
-}
-function blocUciAccueil(R) {
-  return `<div class="blk-h"><h2>Classement UCI</h2><a href="#classements/uci">Classement complet</a></div>
-    <div class="card table-card"><div class="group-title">Classement UCI${R.date ? ` · au ${esc(dateLongue(R.date))}` : ""}</div>
-    <div class="rows">${R.rows.slice(0, 10).map(r => ligneUci(r, null)).join("")}</div></div>`;
-}
 function blocFrancais(ix) {
   const T = ix.french_wins || [];
   if (!T.length) return "";
@@ -4020,41 +4210,123 @@ function surVisible(el, f) {
   const o = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { o.disconnect(); f(); } }, { rootMargin: "400px" });
   o.observe(el);
 }
+/* ----- vue par jour : le calendrier « jours-<année>.json » (année civile), comme l'onglet Matchs du football ----- */
+const jourISO = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const aujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+function jourValide(s) {
+  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T12:00:00Z")) && new Date(s + "T12:00:00Z").toISOString().slice(0, 10) === s;
+}
+const ajouterJours = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const ecartJours = (de, a) => Math.round((Date.parse(a + "T12:00:00Z") - Date.parse(de + "T12:00:00Z")) / 86400000);
+const jourAffiche = () => (state.route && state.route.nom === "accueil" && state.route.j) || aujourdhui();
+/** « Aujourd'hui », « Hier », « Demain », sinon « ven. 11 déc. » (année ajoutée si ce n'est pas l'année en cours). */
+function libelleJour(jour) {
+  const auj = aujourdhui();
+  if (jour === auj) return "Aujourd'hui";
+  if (jour === ajouterJours(auj, -1)) return "Hier";
+  if (jour === ajouterJours(auj, 1)) return "Demain";
+  const d = new Date(jour + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/(^| )1 /, "$11er ");
+  return jour.slice(0, 4) === auj.slice(0, 4) ? d : `${d} ${jour.slice(0, 4)}`;
+}
+/** Calendrier d'une année : saisons du Calendrier dans data/, passées dans les archives ; null = aucun fichier. */
+async function chargerJours(an) {
+  if (an < 2009) return null;   // calendrier publié depuis 2009
+  const cal = (state.saisons && state.saisons.available) || [state.current];
+  const L = [`jours-${an}.json`, `archives/${an}/jours.json`];
+  if (an < Math.min(...cal)) L.reverse();
+  for (const chemin of L) {
+    try { return await charger(chemin); } catch (e) { if (e.status !== 404) throw e; }
+  }
+  return null;
+}
+const joursFermes = new Set();
+const TYPE_ETAPE = { itt: "CLM", ttt: "CLE" };
+function htmlJourCourse(e, m) {
+  const id = e.r, av = !!m.av, href = av ? "" : hrefCourse(id, e.s || "");
+  const sous = [e.l, TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
+  const trajet = [e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, e.km ? `${String(e.km).replace(".", ",")} km` : ""].filter(Boolean).join(" · ");
+  const nomC = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(x.n) : plink(x.id, x.n)}`;
+  const ligne = (lab, html) => `<div class="jl"><span class="jl-l">${lab}</span><span class="jl-v">${html}</span></div>`;
+  const v = e.v, fr = e.fr, lg = e.lg;
+  const corps = [
+    trajet ? `<div class="jl-t">${esc(trajet)}</div>` : "",
+    e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" ? '<div class="jl-t">À venir</div>' : "",
+    v ? ligne("Vainqueur", `${nomC(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
+    fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
+    lg ? ligne("Leader", nomC(lg)) : "",
+    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : "",
+  ].join("");
+  return `<details class="jc" data-jc="${esc(id)}" style="${catStyle(m.cat)}"${joursFermes.has(id) ? "" : " open"}>
+    <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(m.n || "")}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
+    <div class="jc-corps">${corps}</div></details>`;
+}
+/** Jour sans course : les prochaines courses et les derniers résultats, pour que l'accueil vive hors saison. */
+async function htmlJourVide(recent) {
+  const auj = aujourdhui();
+  const L = (await courseAVenir()).filter(u => u.start_date >= auj).slice(0, 5);
+  const venir = L.map(u => { const n = ecartJours(auj, u.start_date);
+    return `<div class="mini${catStyle(u.category) ? " mini-cat" : ""}" style="${catStyle(u.category)}"><span class="d">${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}</span><span class="t"><b>${flag(u.flag, u.country)} ${esc(u.name)}</b><small>${esc(plage(u.start_date, u.end_date))}</small></span>${catBadge(u.category, u.uci_class)}</div>`; }).join("");
+  const derniers = (state.index.latest || []).filter(x => x !== recent).slice(0, 5);
+  return `<div class="vide">Aucune course ce jour-là</div>
+    ${L.length ? `<section class="blk"><div class="blk-h"><h2>Prochaines courses</h2><a href="${esc(hrefCourses({ saison: L[0]._y, vue: "avenir" }))}">Calendrier</a></div><div class="minis">${venir}</div></section>` : ""}
+    ${derniers.length ? `<section class="blk"><div class="blk-h"><h2>Derniers résultats</h2><a href="#courses">Tous les résultats</a></div><div class="stack">${derniers.map(carteAccueil).join("")}</div></section>` : ""}`;
+}
+let jourJeton = 0;
+/** Dessine le jour affiché sans toucher au reste de la page (la barre reste en place). */
+async function majJour() {
+  const box = document.getElementById("jour");
+  if (!box) return;
+  const jour = jourAffiche(), auj = aujourdhui(), jeton = ++jourJeton, tok = state.routeTok;
+  document.getElementById("jb-lib").textContent = libelleJour(jour);
+  document.getElementById("jb-input").value = jour;
+  document.querySelectorAll(".jour-auj").forEach(n => { n.hidden = jour !== auj; });
+  box.innerHTML = squeletteListe().replace(/5\)/, "3)");
+  const perime = () => jeton !== jourJeton || tok !== state.routeTok || !box.isConnected;
+  try {
+    const J = await chargerJours(Number(jour.slice(0, 4)));
+    const L = (J && J.jours && J.jours[jour]) || [];
+    const html = L.length ? L.map(e => htmlJourCourse(e, (J.courses || {})[e.r] || {})).join("") : await htmlJourVide(jour === auj ? state.jourRecent : null);
+    if (perime()) return;
+    box.innerHTML = html;
+    majMaillotsAccueil();
+  } catch (e) {
+    if (perime()) return;
+    console.warn("Calendrier indisponible :", e.message);
+    box.innerHTML = messageErreur("Calendrier indisponible.", "retry");
+  }
+}
+/** Change de jour dans la même entrée d'historique (comme au football). */
+function allerJour(jour, sens) {
+  if (!jourValide(jour)) return;
+  const j = jour === aujourdhui() ? "" : jour;
+  history.replaceState(history.state, "", j ? `#/?j=${j}` : "#/");
+  state.hashAct = state.fond.hash = location.hash;
+  state.route = state.fond.r = { ...state.route, j };
+  majJour().then(() => { if (sens && window.Commun && window.Commun.animerOnglet) window.Commun.animerOnglet(document.getElementById("jour"), sens); });
+}
+const FLECHE = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 async function pageAccueil(r, tok) {
   const main = document.getElementById("main"), ix = state.index;
   titre(null);
   state.ctxPage = `c${state.current}`;
   const cours = (ix.races || []).filter(x => x.status === "in_progress").sort(ordreUne);
   const recent = cours.length ? null : resultatUne(ix.latest || []);
+  state.jourRecent = recent;
   const une = htmlUne(cours[0], recent);
-  const derniers = (ix.latest || []).filter(x => x !== recent).slice(0, recent ? 5 : 6);   // pas de doublon avec le bandeau
-  const autres = cours.slice(1);
-  const enCours = autres.length ? `<section class="blk o1"><div class="blk-h"><h2>Aussi en cours</h2><a href="#courses">Courses</a></div><div class="minis">${autres.map(x => `<button class="mini${catStyle(x.category) ? " mini-cat" : ""}" style="${catStyle(x.category)}" data-open="${esc(x.id)}" data-stage="">
-      <span class="d">${esc(plage(x.start_date, x.end_date))}</span><span class="t"><b>${flag(x.flag, x.country)} ${esc(x.name)}</b><small>${x.race_type === "stage_race" ? `${esc(x.stages_done)}${x.stages_total ? "/" + esc(x.stages_total) : ""} étapes` : "course d'un jour"}${x.leader ? ` · leader : ${esc(x.leader.name)}` : ""}</small></span>
-      ${catBadge(x.category, x.uci_class)}</button>`).join("")}</div></section>` : "";
   const fr = blocFrancais(ix);
-  main.innerHTML = `<h1 class="sr">Cyclisme : accueil</h1><div class="home">
-    ${une}<p class="prochaine o0" id="b-prochaine">&nbsp;</p>
-    <div class="col">${enCours}
-      <section class="blk o2"><div class="blk-h"><h2>Derniers résultats</h2><a href="#courses">Tous les résultats</a></div>
-        ${derniers.length ? `<div class="stack">${derniers.map(carteAccueil).join("")}</div>` : '<div class="empty card">Aucun résultat récent.</div>'}</section>
-      <section class="blk o6" id="b-jour"></section></div>
-    <div class="col"><section class="blk o3" id="b-venir"><div class="blk-h"><h2>Courses à venir</h2></div>${squeletteListe().replace(/5\)/, "3)")}</section>
-      <section class="blk o4" id="b-uci"><div class="blk-h"><h2>Classement UCI</h2></div>${squeletteListe()}</section>
-      ${fr ? `<section class="blk o5">${fr}</section>` : ""}</div>
-    <div class="home-count o7" id="b-compteurs"></div></div>`;
-  const remplit = (id, html) => { const b = document.getElementById(id); if (b && tok === state.routeTok) { if (html) b.innerHTML = html; else b.remove(); } };
-  const pv = courseAVenir();
-  pv.then(L => remplit("b-venir", blocAvenir(L)));
-  pv.then(L => { const h = htmlProchaine(L), b = document.getElementById("b-prochaine"); if (b && tok === state.routeTok) { if (h) b.innerHTML = h; else b.remove(); } });
-  chargerRanking().then(R => remplit("b-uci", R && (R.rows || []).length ? blocUciAccueil(R) : ""))
-    .catch(() => remplit("b-uci", `<div class="blk-h"><h2>Classement UCI</h2></div>${messageErreur("Classement UCI indisponible.", "retry")}`));
-  chargerEntIdx().then(I => {
-    const c = I && I.compteurs;
-    remplit("b-compteurs", c ? htmlTuiles([["coureurs", "Coureurs"], ["courses", "Épreuves"], ["editions", "Éditions"], ["saisons", "Saisons"]].map(([k, l]) => ({ lab: l, val: c[k] == null ? null : num(c[k]) }))) : "");
-  });
-  surVisible(document.getElementById("b-jour"), () => ceJourLa().then(L => { if (tok === state.routeTok) remplit("b-jour", L.length ? blocCeJourLa(L) : ""); }).catch(() => remplit("b-jour", "")));
-  majMaillotsAccueil();
+  main.innerHTML = `<h1 class="sr">Courses du jour</h1><div class="jpage">
+    <div class="jbarre" role="group" aria-label="Jour affiché"><div class="jb-pil">
+      <button type="button" class="jb-fl" data-action="jour" data-d="-1" aria-label="Jour précédent">${FLECHE("M15 5l-7 7 7 7")}</button>
+      <button type="button" class="jb-lib" data-action="jour-choix" aria-haspopup="dialog"><span id="jb-lib" aria-live="polite"></span>${FLECHE("M7 10l5 5 5-5")}</button>
+      <button type="button" class="jb-fl" data-action="jour" data-d="1" aria-label="Jour suivant">${FLECHE("M9 5l7 7-7 7")}</button>
+      <input type="date" id="jb-input" tabindex="-1" aria-hidden="true">
+    </div></div>
+    <div class="jour-auj">${une}</div>
+    <div id="jour" class="jliste"></div>
+    <div class="jour-auj">${fr ? `<section class="blk">${fr}</section>` : ""}<section class="blk" id="b-jour"></section></div></div>`;
+  surVisible(document.getElementById("b-jour"), () => ceJourLa().then(L => { const b = document.getElementById("b-jour"); if (b && tok === state.routeTok) { if (L.length) b.innerHTML = blocCeJourLa(L); else b.remove(); } }).catch(() => {}));
+  await majJour();
+  if (tok !== state.routeTok) return;
   finPage(tok);
 }
 
@@ -4179,6 +4451,7 @@ function majListeEpreuves(depuis) {
     const vis = L.slice(0, state.limitListe);
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(rowEpreuve).join("")}</div>` : '<div class="empty card">Aucune épreuve trouvée.</div>') + pagePlus(L.length - vis.length, "ep-more", 100);
   }
+  cacherFavoris(!!(r.q || r.pays || r.cat !== "all"));
   document.getElementById("ep-count").textContent = `${num(L.length)} épreuve${L.length > 1 ? "s" : ""}`;
 }
 async function pageEpreuves(r, tok) {
@@ -4198,7 +4471,7 @@ async function pageEpreuves(r, tok) {
   const cats = CATS.filter(c => E.some(e => catEpreuve(e) === c));
   const pays = [...new Set(E.map(e => e.pays).filter(Boolean))].sort((a, b) => nomPays(a).localeCompare(nomPays(b), "fr"));
   main.innerHTML = `<div class="pg">${enteteListe("Courses", "Épreuves")}
-    ${vues}
+    ${vues}${slotFavoris("courses")}
     <div class="tools">
       <input class="search" id="ep-q" type="search" placeholder="Rechercher une épreuve" aria-label="Rechercher une épreuve" value="${esc(r.q)}" autocomplete="off">
       ${chipsCat(cats, r.cat, c => hrefCourses({ ...r, cat: c }))}
@@ -4249,6 +4522,7 @@ function majListeEquipes() {
   const cherche = !!r.q.trim() || r.cat !== "all";   // recherche ou filtre : les groupes qui ont un résultat s'ouvrent
   box.innerHTML = G.length ? G.map(([lab, l], i) => htmlGroupe(lab, `${l.length} équipe${l.length > 1 ? "s" : ""}`, `<div class="crows">${l.map(rowEquipe).join("")}</div>`, cherche || i === 0)).join("")
     : '<div class="empty card">Aucune équipe trouvée.</div>';
+  cacherFavoris(cherche);
   document.getElementById("eq-count").textContent = `${num(L.length)} équipe${L.length > 1 ? "s" : ""}`;
   majMaillotsAccueil();
 }
@@ -4268,7 +4542,7 @@ async function pageEquipes(r, tok) {
   titre(`Équipes ${y}`);
   state.limitListe = 100;
   const cats = ["WT", "Pro", "Cont"].filter(c => E.some(e => e.season === y && e.cat === c)).concat(E.some(e => e.season === y && e.nationale) ? ["Sélection"] : []);
-  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}
+  main.innerHTML = `<div class="pg">${enteteListe("Équipes", `Saison ${y}`)}${slotFavoris("equipes")}
     <div class="tools"><div class="two">${selectHref("eq-saison", "Saison", ys.map(s => [hrefEquipes({ ...r2, saison: s, cat: "all" }), String(s), s === y]))}
       ${selectHref("eq-tri", "Tri", [["nom", "Nom"], ["vic", "Victoires"], ["cou", "Coureurs"]].map(([k, l]) => [hrefEquipes({ ...r2, tri: k }), `Tri : ${l}`, r2.tri === k]))}</div>
       <input class="search" id="eq-q" type="search" placeholder="Rechercher une équipe" aria-label="Rechercher une équipe" value="${esc(r.q)}" autocomplete="off">
@@ -4324,6 +4598,7 @@ function majListeCoureurs(depuis) {
     const vis = L.slice(0, state.limitListe);
     box.innerHTML = (vis.length ? `<div class="crows">${vis.map(c => rowCoureur(c, r.tri)).join("")}</div>` : '<div class="empty card">Aucun coureur trouvé.</div>') + pagePlus(L.length - vis.length, "co-more", 100);
   }
+  cacherFavoris(!!(r.q || r.nat || r.eq));
   document.getElementById("co-count").textContent = `${num(L.length)} coureur${L.length > 1 ? "s" : ""}`;
 }
 async function pageCoureurs(r, tok) {
@@ -4340,7 +4615,7 @@ async function pageCoureurs(r, tok) {
     }
     if (tok !== state.routeTok) return;
     state.tout["fr-cl"] = state.tout["fr-nc"] = false;
-    main.innerHTML = `<div class="pg">${tete}<div class="fr-vue pg">${renderFrancais()}</div></div>`;
+    main.innerHTML = `<div class="pg">${tete}${slotFavoris("coureurs")}<div class="fr-vue pg">${renderFrancais()}</div></div>`;
     finPage(tok);
     return;
   }
@@ -4358,7 +4633,7 @@ async function pageCoureurs(r, tok) {
   const nats = [...N.keys()].sort((a, b) => nomPays(a).localeCompare(nomPays(b), "fr"));
   const bascule = (cle, val) => hrefCoureurs({ ...r, [cle]: r[cle] === val ? "" : val });
   const nbFiltres = (r.nat && r.nat !== "FRA" ? 1 : 0) + (r.eq ? 1 : 0) + (r.tri && r.tri !== "pert" ? 1 : 0);
-  main.innerHTML = `<div class="pg">${tete}
+  main.innerHTML = `<div class="pg">${tete}${slotFavoris("coureurs")}
     <div class="tools"><input class="search" id="co-q" type="search" placeholder="Rechercher un coureur" aria-label="Rechercher un coureur" value="${esc(r.q)}" autocomplete="off">
       <div class="chips">${chipHref(bascule("nat", "FRA"), "Français", r.nat === "FRA")}${chipHref(bascule("act", "1"), "Actifs", r.act === "1")}${chipHref(bascule("act", "0"), "Anciens", r.act === "0")}</div>
       <details class="flt-more"${nbFiltres ? " open" : ""}><summary>Filtres et tri${nbFiltres ? ` (${nbFiltres})` : ""}</summary><div class="flt-body">
@@ -4459,6 +4734,20 @@ document.addEventListener("click", e => {
   if (!t) return;
   if (t.tagName === "A" && t.dataset.open && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)) return;
   if (t.dataset.cgo) { remplacer(t.dataset.cgo); return; }
+  if (t.dataset.action === "actualiser") { actualiser(); return; }
+  if (t.dataset.action === "jour") { allerJour(ajouterJours(jourAffiche(), +t.dataset.d), +t.dataset.d); return; }
+  if (t.dataset.action === "jour-choix") {
+    const i = document.getElementById("jb-input");
+    try { i.showPicker(); } catch (err) { i.focus(); i.click(); }
+    return;
+  }
+  if (t.dataset.action === "fav-edit") { favEdit = favEdit === t.dataset.type ? "" : t.dataset.type; majFavoris(); return; }
+  if (t.dataset.action === "fav-dep") {
+    const { type, id, d } = t.dataset; favoris(type).deplacer(id, +d); majFavoris();
+    const b = document.querySelector(`[data-action="fav-dep"][data-id="${CSS.escape(id)}"][data-d="${d}"]:not([disabled])`) || document.querySelector(`[data-action="fav-dep"][data-id="${CSS.escape(id)}"]:not([disabled])`);
+    if (b) b.focus();
+    return;
+  }
   if (t.dataset.rtab) { choisirOngletCoureur(t.dataset.rtab); return; }
   if (t.dataset.etab) { choisirOngletEpreuve(t.dataset.etab); return; }
   if (t.dataset.qtab) { choisirOngletEquipe(t.dataset.qtab); return; }
@@ -4485,7 +4774,7 @@ document.addEventListener("click", e => {
   else if (a === "tout") {
     const k = t.dataset.grp; state.tout[k] = !state.tout[k];
     if (k === "uci") majContenuCoureur();
-    else { document.querySelector("#main .fr-vue").innerHTML = renderFrancais(); }
+    else { cible().querySelector(".fr-vue").innerHTML = renderFrancais(); }
   }
   else if (a === "retry") { routeur({ garder: true }); }
   else if (a === "back") { retour(); }
@@ -4571,7 +4860,7 @@ btnHaut.addEventListener("click", () => {
   const reduit = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: reduit ? "auto" : "smooth" });
 });
-window.addEventListener("scroll", () => { const k = history.state && history.state.k; if (k != null) scrollMemo.set(k, window.scrollY); }, { passive: true });
+window.addEventListener("scroll", () => { const k = history.state && history.state.k; if (k != null && !state.vue) scrollMemo.set(k, window.scrollY); }, { passive: true });
 
 /* ================== démarrage ================== */
 async function chargerAvecRepli(chemin, repli) {
@@ -4589,7 +4878,7 @@ function redirigerAncienneUrl() {
   const an = parseInt(u.searchParams.get("archive") || u.searchParams.get("saison"), 10);
   u.searchParams.delete("archive"); u.searchParams.delete("saison");
   if ((!u.hash || u.hash === "#") && an) u.hash = `#courses/${an}`;
-  history.replaceState(null, "", u.pathname + u.search + u.hash);
+  history.replaceState(history.state, "", u.pathname + u.search + u.hash);
 }
 /** Bouton ☰ (menu du socle) ; socle absent ou incomplet : lien vers le football à sa place. */
 function brancherMenu() {
@@ -4618,18 +4907,101 @@ async function init() {
   if (!state.saisons) { state.current = ix.season ?? null; state.saisons = { current: state.current, available: [state.current] }; }
   state.indexes[state.current] = ix;
   if (ix._fixture) document.getElementById("banner").innerHTML = '<div class="fixture-banner">DONNÉES FICTIVES DE TEST</div>';
-  const g = ix.generated_at ? new Date(ix.generated_at) : null;
-  if (g && !isNaN(g)) {
-    document.getElementById("maj").textContent = `MàJ ${jourMois(g.getDate())} ${MOIS_C[g.getMonth()]} ${p2(g.getHours())}h${p2(g.getMinutes())}`;
-  }
+  majBadge(ix);
   redirigerAncienneUrl();
   if (!ecouteurs) {
     ecouteurs = true;
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     window.addEventListener("hashchange", () => routeur());
+    window.addEventListener("popstate", () => routeur());
+    ecouterFavoris();
+    // glisser latéralement sur la page du jour = jour précédent / suivant
+    if (window.Commun && window.Commun.glisserOnglets) window.Commun.glisserOnglets({ zone: () => (state.route && state.route.nom === "accueil" && !state.vue ? main : null),
+      onglets: () => ["avant", "ici", "apres"], courant: () => "ici", aller: (id, sens) => allerJour(ajouterJours(jourAffiche(), id === "apres" ? 1 : -1), sens) });
   }
   routeur();
 }
+/* ================== actualisation ================== */
+function majBadge(ix) {
+  const b = document.getElementById("maj"), g = ix && ix.generated_at ? new Date(ix.generated_at) : null;
+  b.hidden = !(g && !isNaN(g));
+  if (b.hidden) return;
+  b.innerHTML = `MàJ ${esc(jourMois(g.getDate()))} ${esc(MOIS_C[g.getMonth()])}<span class="maj-h"> ${p2(g.getHours())}h${p2(g.getMinutes())}</span>`;
+  b.setAttribute("aria-label", "Actualiser les données");
+}
+/** LE seul tableau des données gardées en mémoire (dérivées des fichiers lus) : tout nouveau champ de cache doit y figurer. */
+const ACTU_CACHES = () => ({ indexes: {}, riders: null, ridersFor: null, ridersCl: undefined, ranking: undefined, clData: {}, archIdx: undefined, archErr: null, archIndexes: {},
+  pays: undefined, coursesEnt: {}, cIdx: undefined, cOrd: undefined, cNats: null, eIdx: undefined, eqIdx: undefined, entIdx: undefined, lgIdx: undefined, lgDem: false,
+  nav: null, navLoading: null, partMemo: null, eqSaison: {}, eqDem: {} });
+let actuEnCours = null;
+/** Relit les fichiers déjà lus, puis redessine. Tout est relu AVANT d'être remplacé : en panne, rien ne change à l'écran. */
+function actualiser(opts) {
+  if (!actuEnCours) actuEnCours = faireActualisation(opts || {}).finally(() => { actuEnCours = null; });
+  return actuEnCours;
+}
+async function faireActualisation({ silencieux }) {
+  const boutons = () => document.querySelectorAll(".fe-actu");
+  document.getElementById("maj").classList.add("tourne"); boutons().forEach(b => b.classList.add("cm-tourne"));
+  try {
+    const cles = [..._cacheMap.keys()].filter(k => !immuable(k));
+    for (const k of ["seasons.json"]) if (!cles.includes(k)) cles.push(k);
+    let neufs;
+    try {
+      neufs = await Promise.all(cles.map(k => lireReseau(k).then(v => [k, v], e => { if (e.status === 404) return [k, undefined]; throw e; })));
+    } catch (e) {
+      console.warn("Actualisation impossible :", e.message);
+      if (!silencieux && window.Commun && window.Commun.message) window.Commun.message("Actualisation impossible");
+      return false;
+    }
+    neufs.forEach(([k, v]) => { if (v === undefined) _cacheMap.delete(k); else _cacheMap.set(k, Promise.resolve(v)); });
+    Object.assign(state, ACTU_CACHES()); mapCoureurs = null;
+    try {
+      const S = await charger("seasons.json");
+      if (S && Array.isArray(S.available) && S.available.length) { state.saisons = S; state.current = S.available.includes(S.current) ? S.current : S.available[0]; }
+    } catch (e) { /* pas de seasons.json : saison inchangée */ }
+    try { state.index = await chargerIndex(state.current); state.indexes[state.current] = state.index; majBadge(state.index); } catch (e) { /* l'index précédent reste affiché */ }
+    redessiner();
+    return true;
+  } finally {
+    document.getElementById("maj").classList.remove("tourne"); boutons().forEach(b => b.classList.remove("cm-tourne"));
+  }
+}
+/** Redessine la vue au premier plan sans bouger ; les vues recouvertes le seront quand on les retrouvera. */
+function redessiner() {
+  // les fiches déjà assemblées (fiche courante et recouvertes) seront reconstruites depuis les fichiers relus
+  [state, ...[state.fond, ...state.pile].map(v => v.etat).filter(Boolean)].forEach(e => { e.course = e.cr = e.ep = e.eq = null; });
+  [state.fond, ...state.pile].forEach(v => { if (v !== (state.vue || state.fond)) v.fini = false; });
+  state.restaurer = state.vue ? state.vue.F.corps.scrollTop : window.scrollY;
+  dessiner(state.route);
+}
+let cacheeDepuis = 0, saisieEnAttente = false;
+const enSaisie = () => /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
+/* Page publiée plus récente : rechargée seulement sans fiche ni saisie, au plus une fois par 10 minutes. */
+const signature = () => fetch(location.pathname, { method: "HEAD", cache: "no-cache" }).then(r => (r.ok ? r.headers.get("etag") || r.headers.get("last-modified") : null)).catch(() => null);
+let signatureDepart = null;
+async function nouvellePage() {
+  const s = await signature();
+  if (!s || !signatureDepart || s === signatureDepart || state.pile.length || enSaisie()) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem("velo-rechargement") || 0) < 600000) return;
+    sessionStorage.setItem("velo-rechargement", String(Date.now()));
+  } catch (e) { return; }
+  location.reload();
+}
+function retourApresAbsence() {
+  if (enSaisie()) { saisieEnAttente = true; return; }   // pas sous les doigts : à la fin de la saisie
+  saisieEnAttente = false;
+  actualiser({ silencieux: true }).then(ok => { if (ok) nouvellePage(); });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { cacheeDepuis = Date.now(); return; }
+  if (cacheeDepuis && Date.now() - cacheeDepuis >= 600000) retourApresAbsence();
+  cacheeDepuis = 0;
+});
+document.addEventListener("focusout", () => { if (saisieEnAttente) setTimeout(() => { if (!enSaisie()) retourApresAbsence(); }, 300); });
+if (window.Commun && typeof window.Commun.tirer === "function") window.Commun.tirer({ peut: () => !state.pile.length && !!state.index, action: () => actualiser() });
+signature().then(s => { signatureDepart = s; });
+
 brancherMenu();
 init();
 </script>
