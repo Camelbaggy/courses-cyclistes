@@ -434,8 +434,11 @@ def courses_fenetre(fiches: List[Dict], a_venir: List[Dict], alias: Dict[str, st
             c["tags"] = tags
         if _norme(m.get("n")) in MAILLOT_LEADER:
             c["maillot_leader"] = MAILLOT_LEADER[_norme(m.get("n"))]
-        if m.get("e") and fiche.get("stages_total"):
-            c["etapes"] = fiche["stages_total"]
+        # total d'étapes : publié par la fiche, sinon connu seulement une fois la course finie (plus grand numéro d'étape) ; jamais deviné en cours
+        total = fiche.get("stages_total") or (fiche.get("status") == "finished" and
+                                              max((st.get("number") or 0 for st in fiche.get("stages") or []), default=0))
+        if m.get("e") and total:
+            c["etapes"] = total
         c["jours"] = sorted({d for d, x in lot if x.get("st") != "annule"})   # jours de course de la fenêtre
         if e.get("s"):
             c["etape"] = collector._plein({"n": e["s"], "d": date, "type": e.get("t"), "depart": e.get("de"), "arrivee": e.get("vers")})
@@ -590,6 +593,8 @@ def _tests() -> None:
 
     # compléments des widgets : rangs, classement final, podium de championnat, nom court, maillots
     w = courses_fenetre([tour], [], {}, t(5).date())[0]
+    assert w["etapes"] == 3
+    assert "etapes" not in courses_fenetre([dict(tour, status="in_progress")], [], {}, t(5).date())[0]
     assert w["maillot_leader"] == "Jaune" and w["dv"] == "2027-07-05" and "grand_tour" in w["tags"]
     assert w["fin"]["v"]["id"] == "a" and w["fin"]["mfr"]["rang"] == 1 and w["fin"]["rg"]["a"] == 1 and w["rg"] == {"c": 1, "b": 2}
     champ = dict(jour, name="Championnats du monde", category="Champ.")
