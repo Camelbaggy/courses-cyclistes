@@ -321,3 +321,8 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   battements continus. `update.yml` 16/16 ; les six sources d'archives terminées, archives 2009-2025 complètes, dernier passage Wikidata le
   20/12. Coupes d'Europe : trêve, dernière soirée le 17/12 (18/18, notifiée) ; notifications communes du 18 au 21/12 envoyées. Championnats,
   secondaires et Coupe de France complets du 18 au 21/12. Depuis le 18/12 : 2 échecs passagers (réseau GitHub, 18/12), repris ensuite.
+- **Bilan du 23/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 19/19, nouvelle chaîne de
+  notification et tests automatiques en service. Championnats et Mondiaux repris de 2009 à 2026 (une fiche par épreuve hommes) ; chronos par
+  équipes attribués aux équipes. Archives : sources brutes sur la branche `sources`, toutes terminées ; dernier passage Wikidata le 23/12.
+  Foot : trêve des coupes ; championnats du 21 et du 22/12 complets ; relevé des transferts toutes les heures environ. À surveiller :
+  `lncpro.fr` en panne (délais dépassés, classement FDJ non rafraîchi) ; 2 scores norvégiens faux chez ESPN (correction en préparation).
