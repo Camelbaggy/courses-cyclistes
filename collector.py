@@ -295,7 +295,7 @@ def write_season_indexes(current: int, computed: Dict[int, Dict], today: Optiona
         fiches = [r for y in sorted(by_season) for r in by_season[y]]
         avenir = [u for y in indexes for u in indexes[y].get("upcoming") or []]
         for y in seasons:
-            _dump_if_changed(os.path.join(DATA_DIR, f"jours-{y}.json"), construire_jours(y, fiches, avenir, today), ignore=())
+            _dump_if_changed(os.path.join(DATA_DIR, f"jours-{y}.json"), construire_jours(y, fiches, avenir, today, lire_parcours(avenir)), ignore=())
     except Exception as e:
         print(f"[WARN] [JOURS] calendrier par jour non écrit : {type(e).__name__} : {e}")
     classements_fin_calendrier(today, seasons)   # classement de fin des saisons terminées du Calendrier (jamais bloquant), avant les fiches coureurs
@@ -853,7 +853,8 @@ def _entrees_course(race: Dict) -> List[Tuple[str, Dict]]:
     return sortie
 
 
-def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), aujourdhui: Optional[dt.date] = None) -> Dict:
+def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), aujourdhui: Optional[dt.date] = None,
+                     parcours: Optional[Dict[str, Dict]] = None) -> Dict:
     """Contenu de `jours-<année>.json` (année CIVILE) : {annee, courses: {id: …}, jours: {date: [entrées]}}. Pure : `courses` = fiches
     (saisons UCI quelconques, les premières priment en cas de doublon d'identifiant), `a_venir` = entrées `upcoming` des index (sans
     fiche : identifiant « av-<nom>-<début> », `av: 1`). Seuls les jours de l'année sont gardés."""
@@ -890,6 +891,16 @@ def construire_jours(annee: int, courses: List[Dict], a_venir: List[Dict] = (), 
             continue
         metas[rid] = _plein({"n": u["name"], "p": u.get("country"), "f": u.get("flag"), "cl": u.get("uci_class"), "cat": u.get("category"),
                              "e": 1 if fin > debut else None, "d": debut, "a": fin, "av": 1})
+        etapes = ((parcours or {}).get(u.get("parcours") or "") or {}).get("etapes") or []
+        if etapes:                              # parcours publié : une ligne par étape, rien les jours de repos
+            for e in etapes:
+                if e["date"].startswith(prefixe):
+                    genre = netutil.normalize(e.get("type") or "")
+                    jours.setdefault(e["date"], []).append(_plein({
+                        "r": rid, "st": "prevu", "l": f"Étape {e['n']}" if "n" in e else None, "de": e.get("de"),
+                        "vers": e.get("vers"), "km": e.get("km"),
+                        "t": ("ttt" if "par equipe" in genre else "itt") if genre.startswith("c l m") else None}))
+            continue
         for d in dates:
             jours.setdefault(d, []).append({"r": rid, "st": "prevu"})
 
@@ -947,6 +958,33 @@ def fdj_conserve(neuf: Optional[Dict], saison: int) -> Optional[Dict]:
     if not neuf.get("races") and ancien and ancien.get("races"):
         return dict(neuf, races=ancien["races"], updated=ancien.get("updated"))
     return neuf
+
+
+def lire_parcours(upcoming: List[Dict]) -> Dict[str, Dict]:
+    return {u["parcours"]: _load(os.path.join(DATA_DIR, u["parcours"]), {}) for u in upcoming if u.get("parcours")}
+
+
+def ajouter_parcours(upcoming: List[Dict], maintenant: Optional[dt.datetime] = None) -> None:
+    """data/parcours/<site>-<année>.json des courses ASO à venir (relu au plus une fois par 20 h) ; l'entrée `upcoming` reçoit
+    `parcours` (chemin du fichier). Lecture impossible ou autre édition servie : le fichier déjà publié reste."""
+    maintenant = maintenant or dt.datetime.now(dt.timezone.utc)
+    for u in upcoming:
+        debut = u.get("start_date") or ""
+        site = aso.site_de(u.get("name") or "")
+        if not site or not _date(debut):
+            continue
+        rel = f"parcours/{site}-{debut[:4]}.json"
+        chemin = os.path.join(DATA_DIR, rel)
+        ancien = _load(chemin, None)
+        lu = (ancien or {}).get("lu_le", "")
+        if not lu or lu < (maintenant - dt.timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M:%SZ"):
+            neuf = aso.parcours(u["name"], debut, u.get("end_date") or debut)
+            if neuf:
+                ancien = dict(neuf, course=u["name"], lu_le=maintenant.strftime("%Y-%m-%dT%H:%M:%SZ"))
+                os.makedirs(os.path.dirname(chemin), exist_ok=True)
+                _dump(chemin, ancien)
+        if ancien:
+            u["parcours"] = rel
 
 
 def a_venir_publiees() -> List[Dict]:
@@ -1122,6 +1160,10 @@ def run(season: Optional[int], today: Optional[dt.date] = None, only: str = "", 
     except Exception as e:  # une source secondaire ne doit jamais faire échouer le passage
         print(f"[WARN] calendrier Wikipédia indisponible : {e}")
         upcoming = sorted((u for u in publiees if (u.get("start_date") or "") > today.isoformat()), key=lambda u: (u["start_date"], u["name"]))
+    try:                                     # parcours ASO des éditions à venir : jamais bloquant
+        ajouter_parcours(upcoming)
+    except Exception as e:
+        print(f"[WARN] parcours ASO non mis à jour : {e!r}")
     upcoming_by_season: Dict[int, List[Dict]] = {}
     for u in upcoming:
         upcoming_by_season.setdefault(_saison_de(u.get("start_date")) or season, []).append(u)
@@ -2435,6 +2477,13 @@ def _tests_jours() -> None:
     j27 = construire_jours(2027, [tour, un], avenir, dt.date(2026, 12, 30))
     assert list(j27["jours"]) == ["2027-01-01", "2027-01-02", "2027-01-19", "2027-01-20"], j27
     assert j27["courses"]["av-down-under-2027-01-19"]["av"] == 1 and j27["jours"]["2027-01-01"] == [{"r": "uci-1", "st": "prevu"}]
+    tour_av = [{"name": "Tour de France", "start_date": "2027-07-02", "end_date": "2027-07-04", "parcours": "p"}]
+    jp = construire_jours(2027, [], tour_av, dt.date(2027, 1, 1), {"p": {"etapes": [
+        {"n": 1, "date": "2027-07-02", "de": "A", "vers": "B", "km": 185.0, "type": "Plat"},
+        {"n": 2, "date": "2027-07-04", "de": "B", "vers": "C", "km": 38.0, "type": "C.l.m individuel"}]}})
+    assert jp["jours"] == {"2027-07-02": [{"r": "av-tour-de-france-2027-07-02", "st": "prevu", "l": "Étape 1", "de": "A", "vers": "B", "km": 185.0}],
+                           "2027-07-04": [{"r": "av-tour-de-france-2027-07-02", "st": "prevu", "l": "Étape 2", "de": "B", "vers": "C",
+                                           "km": 38.0, "t": "itt"}]}, jp["jours"]
     ttt = dict(un, stages=[dict(un["stages"][0], type="ttt", results={"stage": [{"rank": 1, "rider_id": "a", "time_s": 9}]})],
                riders={"a": fr})
     assert construire_jours(2026, [ttt])["jours"]["2026-12-30"][0]["v"] == {"n": "Eq", "equipe": 1}

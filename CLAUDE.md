@@ -36,6 +36,7 @@ python historique.py --test                           # tests locaux de l'histor
 python thesports.py --test                            # tests locaux de la collecte the-sports.org (pages réelles enregistrées, sans réseau)
 python fil_coureurs.py --test                        # data/fil_coureurs.json (page Coureurs ; SPEC §4.8), recalculé à chaque passage
 python transferts_cq.py --test                       # transferts et niveaux d'équipe par saison (CQ Ranking, SPEC §4.9) ; réel : --data <copie> ; --niveaux chaque nouvelle saison
+python aso.py --test                                 # parcours ASO des courses à venir (data/parcours/, SPEC §4.10) et horaires
 python clics.py --test                       # tests locaux de la collecte Clics sur le cyclisme (pages réelles enregistrées, sans réseau ; collecte : `--sortie <dossier> --budget-min N`, `--max-requetes N` borne un essai)
 python thesports.py --sortie <dossier> --avant 2009 --courses paris-roubaix --budget-min 30   # collecte the-sports.org : éditions puis fiches coureurs (réseau, 2,2 s / page, reprenable ; --max-requetes N borne un essai)
 python run_pipeline.py --historique --budget-min 300  # cache entites/historique/ SEUL (ARCHIVES_DIR) ; séries de series_historiques.json
