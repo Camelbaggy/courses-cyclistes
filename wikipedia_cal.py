@@ -795,7 +795,8 @@ def garder_precedentes(sortie: List[Dict[str, Any]], precedent: List[Dict[str, A
         if not (lnc_muette or wiki):
             continue
         manche = {"name": p["name"], "date": debut}
-        jumelle = next((c for c in sortie if selection.match_fdj(c, [manche])), None)
+        jumelle = next((c for c in sortie if selection.match_fdj(c, [manche])), None) or next(
+            (c for c in sortie if len(_dedoublonner([dict(c), dict(p)])) == 1), None)      # autre nom de la même course (alias_courses.json)
         if jumelle:
             if lnc_muette and jumelle.get("category") not in ("WT", "Pro"):
                 jumelle["category"] = "FDJ"
@@ -858,6 +859,11 @@ def _tests_pannes() -> None:
     garder_precedentes(s, avant, {("lnc", 2027)}, iso)
     assert [(x["name"], x["category"]) for x in s] == [("Grand Prix La Marseillaise", "FDJ"), ("Autre", ".1"), ("Tour de Test", ".1"),
                                                        ("Tro-Bro Léon", "FDJ")], s
+    # même course sous un autre nom (alias_courses.json) : catégorie retrouvée, aucun doublon
+    denain = dict(c("Grand Prix de Denain - Porte du Hainaut", "2027-03-18", "lnc", "FDJ"), country=None, uci_class=None)
+    s = [c("GP de Denain", "2027-03-18")]
+    garder_precedentes(s, [denain], {("lnc", 2027)}, iso)
+    assert [(x["name"], x["category"]) for x in s] == [("GP de Denain", "FDJ")], s
     # Wikipédia FR en panne : sa course est gardée ; EN répond : une course qu'elle a retirée disparaît bien
     s = [c("Nouvelle", "2027-02-01"), c("Manche", "2027-02-02", "lnc", "FDJ")]
     garder_precedentes(s, avant[3:], {("wikipedia-fr", 2027)}, iso)
