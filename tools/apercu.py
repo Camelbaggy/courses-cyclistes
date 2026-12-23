@@ -29,6 +29,8 @@ NODE_PATH = "/opt/node-tools/node_modules"
 # Script Node (Playwright). Reçoit sa configuration en JSON dans APERCU_CONF.
 # page au premier plan : la feuille du dessus, sinon <main>
 PREMIER = ":is(.cm-fond:last-of-type .fe-page, body:not(.fe-ouverte) #main)"
+# identité d'une fiche : dans l'en-tête de la feuille du dessus (plus de bandeau répété dessous)
+TETE = ".cm-fond:last-of-type .cm-feuille-tete"
 
 SCRIPT_NODE = r"""
 const { chromium } = require('playwright');
@@ -424,8 +426,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await visite(page, '#equipe/bravo-cycling-2023', '#main_PREMIER .art');
     ok("équipe-saison d'une lignée : redirigée vers la lignée", (await hash()) === '#equipe/Q99900110?s=2023', await hash());
     ok('lignée : titre', /^Bravo Cycling/.test(await titre()), await titre());
-    ok('article de lignée : maillot WorldDB dans l\'infobox', (await page.$$('#main_PREMIER .hero-maillot img')).length === 1);
-    ok('article : source du maillot en info (title / data-src)', (await page.$$('#main_PREMIER .hero-maillot img[data-src="WorldDB"]')).length === 1);
+    ok('article de lignée : maillot WorldDB dans l\'infobox', (await page.$$('#tete_PREMIER .hero-maillot img')).length === 1);
+    ok('article : source du maillot en info (title / data-src)', (await page.$$('#tete_PREMIER .hero-maillot img[data-src="WorldDB"]')).length === 1);
     ok('lignée : sélecteur de saison sur 2023', (await page.$eval('#eq-an', e => e.options[e.selectedIndex].text)) === 'Saison 2023');
     await page.selectOption('#eq-an', { index: 0 }); await page.waitForTimeout(300);
     ok("changement de saison : route remplacée", (await hash()).startsWith('#equipe/Q99900110?s=') && (await page.$$('#qtabs .subtab')).length >= 3, await hash());
@@ -434,9 +436,9 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     ok('équipe-saison sans lignée : pas de redirection', (await hash()) === '#equipe/charlie-team-2026', await hash());
     ok('équipe-saison sans lignée : « Même nom en » avec liens', (await page.$$('.meme-nom a')).length >= 1, await page.$$eval('.meme-nom a', l => l.map(a => a.getAttribute('href'))));
     await visite(page, '#equipe/france-2024', '#main_PREMIER .art');
-    ok('article sélection nationale : tenue de l\'équipe nationale', (await page.$$('#main_PREMIER .hero-maillot img')).length === 1);
+    ok('article sélection nationale : tenue de l\'équipe nationale', (await page.$$('#tete_PREMIER .hero-maillot img')).length === 1);
     await visite(page, '#equipe/golf-team-2024', '#main_PREMIER .art');
-    ok('article : pas de maillot si le code UCI diffère', (await page.$$('#main_PREMIER .hero-maillot')).length === 0);
+    ok('article : pas de maillot si le code UCI diffère', (await page.$$('#tete_PREMIER .hero-maillot')).length === 0);
     await visite(page, '#equipe/zzz-2024', '#main_PREMIER .pg');
     ok('équipe inconnue : message propre', (await page.$eval('#main_PREMIER', e => e.textContent)).includes('introuvable'));
     await visite(page, '#equipes', '#eq-list .crow');
@@ -453,14 +455,14 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const bandeauEq = async (id) => {
       await visite(page, '#equipe/' + id, '#main_PREMIER .art');
       return page.evaluate(() => {
-        const b = document.querySelector('#main_PREMIER .id-ban.eq-ban'), ib = document.querySelector('#main_PREMIER .infobox'), txt = e => (e ? e.textContent : '');
+        const b = document.querySelector('#tete_PREMIER .fe-id.eq-ban'), ib = document.querySelector('#main_PREMIER .infobox'), txt = e => (e ? e.textContent : '');
         const h1 = b && b.querySelector('h1'), nom = txt(h1).trim();
         const ibTxt = txt(ib), pays = txt(b && b.querySelector('.art-sub')).trim();
         const niveaux = [...(b ? b.querySelectorAll('.hero-pills .pill') : [])].map(e => e.textContent.trim());
         return { ban: !!b, h1: !!h1 && !!nom, maillot: b ? b.querySelectorAll('.hero-maillot img').length : 0, logo: b ? b.querySelectorAll('.hero-logo img').length : 0,
           doublons: [pays && ibTxt.includes(pays) ? 'pays' : '', nom && [...(ib ? ib.querySelectorAll('dd') : [])].some(d => d.textContent.trim() === nom) ? 'nom' : '',
             niveaux.some(n => /WorldTeam|ProTeam|Continentale/.test(n) && ibTxt.includes(n)) ? 'niveau' : ''].filter(Boolean),
-          sels: document.querySelectorAll('#eq-an').length, selDansBan: b ? b.querySelectorAll('#eq-an').length : 0, selDansOnglet: document.querySelectorAll('#qcontent #eq-an').length,
+          sels: document.querySelectorAll('#eq-an').length, selDansBan: document.querySelectorAll('#tete_PREMIER #eq-an').length, selDansOnglet: document.querySelectorAll('#qcontent #eq-an').length,
           creds: document.querySelectorAll('#fiche-credit').length, cred: (document.getElementById('fiche-credit') || {}).textContent,
           solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside'), ibVide: ib ? !ib.textContent.trim() : null };
       });
@@ -500,8 +502,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const EPR = '#epreuve/' + encodeURIComponent(conf.epreuve);
       await visite(page, EPR, '#main_PREMIER .art'); await page.waitForTimeout(300);
       const e = await page.evaluate(() => {
-        const b = document.querySelector('#main_PREMIER .une.ed-ban'), ib = document.querySelector('#main_PREMIER .infobox'), jeton = b && b.getAttribute('style');
-        const sub = b ? b.querySelector('.une-sub').textContent : '';
+        const b = document.querySelector('#tete_PREMIER .fe-id.id-epreuve'), ib = document.querySelector('#main_PREMIER .infobox'), jeton = b && b.closest('.cm-feuille.fe-cat') && b.closest('.cm-feuille').getAttribute('style');
+        const sub = b ? b.querySelector('.art-sub').textContent : '';
         const th = [...document.querySelector('#econtent tbody tr').querySelectorAll('.pal-p .dot')].map(d => d.className), l0 = document.querySelector('#econtent tbody tr'), l1 = document.querySelectorAll('#econtent tbody tr')[1];
         const fond = tr => tr ? getComputedStyle(tr.children[1]).backgroundColor : null, fp = tr => tr ? getComputedStyle(tr.children[0]).backgroundColor : null;
         return { ban: !!b, h1: !!(b && b.querySelector('h1').textContent.trim()), jeton, sub, ibDoublon: !!(ib && [...ib.querySelectorAll('dt')].some(d => /Pays|Classe actuelle|Éditions/.test(d.textContent))),
@@ -554,7 +556,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.click('[data-rtab="palmares"]'); await page.waitForSelector('.res');
     await page.click('.res'); await pret(page, '#main_PREMIER .art');
     ok('palmarès -> édition', (await hash()).startsWith('#course/'), await hash());
-    await page.goBack(); await page.waitForSelector('#main_PREMIER .art .tile');
+    await page.goBack(); await page.waitForSelector('#main_PREMIER .art #rcontent .res');
     ok('retour -> coureur', (await hash()).startsWith('#coureur/'), await hash());
     await ctx.close();
   }
@@ -656,12 +658,12 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
         await visite(page, '#course/' + id, '#main_PREMIER .art');
         await page.waitForTimeout(500);
         const b = await page.evaluate(() => {
-          const e = document.querySelector('#main_PREMIER .ed-ban');
+          const e = document.querySelector('#tete_PREMIER .fe-id.id-course');
           if (!e) return null;
           const T = s => { const x = document.querySelector(s); return x ? x.getBoundingClientRect() : null; };
           const l = T('#table'), sc = T('#stage-chips'), ib = T('#main_PREMIER .infobox'), rm = T('#main_PREMIER .rmain');
           const ibTxt = (document.querySelector('#main_PREMIER .infobox') || {}).textContent || '';
-          return { cat: e.getAttribute('style') || '', bg: getComputedStyle(e).backgroundImage.slice(0, 20), h1: !!e.querySelector('h1'), nom: e.querySelector('h1').textContent,
+          return { cat: e.closest('.cm-feuille').getAttribute('style') || '', bg: getComputedStyle(e.closest('.cm-feuille-tete')).backgroundImage.slice(0, 20), h1: !!e.querySelector('h1'), nom: e.querySelector('h1').textContent,
             prog: !!e.querySelector('.une-prog'), ibTop: ib && Math.round(ib.top), ibLeft: ib && Math.round(ib.left), rmLeft: rm && Math.round(rm.left), tblTop: l && Math.round(l.top),
             chipsTop: sc && Math.round(sc.top), ibDates: /Dates|Classe UCI|Pays/.test(ibTxt), ibTxt: ibTxt.slice(0, 120) };
         });
@@ -708,14 +710,14 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
       const T = `coureur ${suf}`;
       await visite(page, '#coureur/' + conf.coureur, '#main_PREMIER .art .tile'); await page.waitForTimeout(500);
       const b = await page.evaluate(() => {
-        const ban = document.querySelector('#main_PREMIER .id-ban'), ib = document.querySelector('#main_PREMIER .infobox');
+        const ban = document.querySelector('#tete_PREMIER'), ib = document.querySelector('#main_PREMIER .infobox');
         const lib = ib ? [...ib.querySelectorAll('dt')].map(e => e.textContent.trim()) : [];
         const eq = ban && ban.querySelector('.id-eq a, .id-eq');
         const nomEq = ((ban && ban.querySelector('.id-eq a')) || {}).textContent || '';
         const R = e => e ? e.getBoundingClientRect() : null, ph = ban && ban.querySelector('.hero-portrait, .hero-photo');
         const sa = Object.values(state.cr.ent.saisons || {}).filter(x => x.stats && (x.stats.race_days > 0 || x.stats.wins != null || x.stats.podiums != null)).length;
-        return { h1: !!(ban && ban.querySelector('h1') && ban.querySelector('h1').textContent.trim()), ph: !!ph, phW: ph && Math.round(R(ph).width), credit: !!(ban && ban.querySelector('.id-ph .credit a')),
-          creditEnBandeau: ban && /Photo/.test((ban.querySelector('.id-ph .credit') || {}).textContent || ''),
+        return { h1: !!(ban && ban.querySelector('h1') && ban.querySelector('h1').textContent.trim()), ph: !!ph, phW: ph && Math.round(R(ph).width), credit: !!(ban && ban.querySelector('.cm-entete .credit a')),
+          creditEnBandeau: ban && /Photo/.test((ban.querySelector('.cm-entete .credit') || {}).textContent || ''),
           ibPortrait: ib ? ib.querySelectorAll('.hero-portrait, .hero-photo, .ib-photo, img').length : 0, ibCredPhoto: ib ? /Photo :/.test(ib.textContent) : false,
           lib, nomEq, ibTxt: ib ? ib.textContent : '', nat: ban && /France/.test((ban.querySelector('.art-sub') || {}).textContent || ''),
           eq: !!eq, mj: ban ? ban.querySelectorAll('.id-eq .mjs').length : 0, mjImg: ban ? ban.querySelectorAll('.id-eq .mjs img.mj').length : 0,
@@ -724,7 +726,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
           banW: ban && Math.round(R(ban).width), mainW: Math.round(R(document.querySelector('#main_PREMIER .art')).width), sa };
       });
       ok(`${T} : bandeau d'identité avec h1 et portrait (ou initiales)`, b.h1 && b.ph, b);
-      ok(`${T} : portrait ${w === 390 ? 92 : 150} px de large`, b.phW === (w === 390 ? 92 : 150), b.phW);
+      ok(`${T} : portrait rond de 64 px dans l'en-tête`, b.phW === 64, b.phW);
       ok(`${T} : crédit photo (auteur / licence liés) dans le bandeau`, b.credit && b.creditEnBandeau, b);
       ok(`${T} : aucun portrait ni crédit photo dans l'infobox`, b.ibPortrait === 0 && !b.ibCredPhoto, b);
       ok(`${T} : nationalité dans le bandeau, absente de l'infobox`, b.nat && !b.lib.some(l => /Nationalit|Pays/.test(l)), b.lib);
@@ -767,15 +769,66 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     {
       const { ctx, page } = await nouveauContexte(1024, 800);
       await visite(page, '#coureur/demo-antoine-19960828', '#main_PREMIER .art .tile'); await page.waitForTimeout(400);
-      const u = await page.evaluate(() => ({ ban: !!document.querySelector('#main_PREMIER .id-ban h1'), bars: document.querySelectorAll('#rcontent svg.bars').length, saisons: Object.keys(state.cr.ent.saisons || {}).length,
-        ph: !!document.querySelector('#main_PREMIER .id-ban .hero-photo, #main_PREMIER .id-ban .hero-portrait'), cred: !!document.querySelector('#main_PREMIER .id-ban .id-ph .credit'), solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside') }));
+      const u = await page.evaluate(() => ({ ban: !!document.querySelector('#tete_PREMIER h1'), bars: document.querySelectorAll('#rcontent svg.bars').length, saisons: Object.keys(state.cr.ent.saisons || {}).length,
+        ph: !!document.querySelector('#tete_PREMIER .hero-photo, #tete_PREMIER .hero-portrait'), cred: !!document.querySelector('#tete_PREMIER .cm-entete .credit'), solo: document.querySelector('#main_PREMIER .rpage').classList.contains('solo'), aside: !!document.querySelector('#main_PREMIER .rside') }));
       ok('coureur d\'une seule saison : bandeau, pas de graphique des saisons, pas de crédit photo sans photo', u.ban && u.bars === 0 && u.saisons === 1 && u.ph && !u.cred, u);
       ok('infobox vide : pas d\'aside, une colonne centrée (htmlArticle sans infobox)', await page.evaluate(() => { const h = htmlArticle({ head: '', infobox: '', main: 'x' }); return h.includes('rpage solo') && !h.includes('rside'); }) && (u.solo === !u.aside));
       await visite(page, '#coureur/wd-Q99900301', '#main_PREMIER .art .tile'); await page.waitForTimeout(300);
-      const wd = await page.evaluate(() => { const ban = document.querySelector('#main_PREMIER .id-ban'), ib = document.querySelector('#main_PREMIER .infobox'); return { h1: !!(ban && ban.querySelector('h1').textContent.trim()), ph: !!(ban && ban.querySelector('.hero-photo, .hero-portrait')), ibPh: ib ? ib.querySelectorAll('.hero-portrait, .hero-photo').length : 0, nat: !!(ban && ban.querySelector('.art-sub .flag')) }; });
+      const wd = await page.evaluate(() => { const ban = document.querySelector('#tete_PREMIER'), ib = document.querySelector('#main_PREMIER .infobox'); return { h1: !!(ban && ban.querySelector('h1').textContent.trim()), ph: !!(ban && ban.querySelector('.hero-photo, .hero-portrait')), ibPh: ib ? ib.querySelectorAll('.hero-portrait, .hero-photo').length : 0, nat: !!(ban && ban.querySelector('.art-sub .flag')) }; });
       ok('fiche légère wd-Q… : bandeau d\'identité (h1, initiales, nationalité), rien dans l\'infobox', wd.h1 && wd.ph && wd.ibPh === 0 && wd.nat, wd);
       await ctx.close();
     }
+  }
+
+  /* ---------- fiches : identité dans l'en-tête, onglets directement dessous, nom sur 2 lignes au plus, boutons accessibles ---------- */
+  for (const [w, h] of [[360, 780], [390, 844]]) {
+    const { ctx, page } = await nouveauContexte(w, h);
+    for (const [nom, adr, onglets] of [['coureur', '#coureur/' + conf.coureur, true], ['épreuve', '#epreuve/' + encodeURIComponent(conf.epreuve), true],
+      ['équipe', conf.reel ? '#equipe/groupama-fdj-2025' : '#equipe/Q99900110', true], ['course', conf.reel ? '#course/uci-76399' : '#course/fx-a24-tour-hc', false]]) {
+      await visite(page, adr, '#main_PREMIER .art'); await page.waitForTimeout(400);
+      const x = await page.evaluate(() => {
+        const f = [...document.querySelectorAll('.cm-fond')].pop(), tete = f.querySelector('.cm-feuille-tete'), h1 = tete.querySelector('h1'), t = f.querySelector('.fe-page .subtabs.sticky'), c = f.querySelector('.cm-corps');
+        return { titres: f.querySelectorAll('h1').length, h1: !!h1 && !!h1.textContent.trim(), lignes: h1 ? Math.round(h1.getBoundingClientRect().height / parseFloat(getComputedStyle(h1).lineHeight)) : 0,
+          boutons: [...tete.querySelectorAll('.cm-action')].map(b => Math.round(b.getBoundingClientRect().right)), ecart: t ? Math.round(t.getBoundingClientRect().top - c.getBoundingClientRect().top) : null };
+      });
+      ok(`fiche ${nom} ${w} : un seul titre, dans l'en-tête, sur 2 lignes au plus, ★ ↻ ✕ à l'écran`, x.titres === 1 && x.h1 && x.lignes <= 2 && x.boutons.length === 3 && x.boutons.every(d => d <= w), x);
+      if (onglets) ok(`fiche ${nom} ${w} : onglets directement sous l'en-tête`, x.ecart !== null && Math.abs(x.ecart) <= 1, x);
+    }
+    await ctx.close();
+  }
+
+  /* ---------- favoris reçus du compte : le nom tiré de l'identifiant est remplacé par le vrai dès que la liste est chargée ---------- */
+  if (!conf.reel) {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    await ctx.addInitScript(() => { if (!sessionStorage.fav) { sessionStorage.fav = '1'; localStorage.setItem('velo-favoris-coureurs', JSON.stringify([
+      { id: 'epure-paul-19970711', n: 'Epure Paul', f: '' }, { id: 'demo-antoine-19960828', n: 'Nom choisi', f: '' }, { id: 'inconnu-x-19900101', n: 'Inconnu X', f: '' }])); } });
+    await visite(page, '#coureurs', '#co-list .crow'); await page.waitForTimeout(300);
+    const l = await page.evaluate(() => JSON.parse(localStorage.getItem('velo-favoris-coureurs')));
+    const vrai = await page.evaluate(() => state.cIdx.find(c => c.id === 'epure-paul-19970711'));
+    ok('favoris : nom et drapeau repris de la liste (identifiant exact)', l[0].n === vrai.n && l[0].n !== 'Epure Paul' && l[0].f === vrai.f, [l[0], vrai.n]);
+    ok('favoris : un nom déjà choisi ou un identifiant inconnu ne changent pas', l[1].n === 'Nom choisi' && l[2].n === 'Inconnu X' && l[2].f === '', l);
+    await ctx.close();
+  }
+
+  /* ---------- fiche ouverte depuis la vue du jour du football (`cm-depuis`) : rien glissé dessous, « retour » ramène d'où l'on vient ---------- */
+  if (!conf.reel && conf.socle) {
+    const { ctx, page } = await nouveauContexte(390, 844);
+    const fiche = url('#course/fx-tour-test/7'), etat = () => page.evaluate(() => ({ n: window.Commun.feuilles.nombre(), depuis: !!(history.state && history.state.depuis), cle: sessionStorage.getItem('cm-depuis') }));
+    for (const [nom, cle, attendu] of [['clé égale', fiche, true], ['autre adresse', url('#course/autre'), false]]) {
+      await visite(page, '#/classements'); await page.evaluate(u => sessionStorage.setItem('cm-depuis', u), cle);
+      await page.goto('about:blank'); await page.goto(url('#/coureurs')); await page.goto('about:blank');
+      await page.goto(fiche); await page.waitForSelector('.cm-fond .fe-page .art'); await page.waitForTimeout(400);
+      let e = await etat();
+      ok(`cm-depuis (${nom}) : clé effacée, ${attendu ? 'aucune page de fond ajoutée' : 'comportement habituel'}`, e.n === 1 && e.cle === null && e.depuis === attendu, e);
+      if (attendu) {
+        await page.reload(); await page.waitForSelector('.cm-fond .fe-page .art'); await page.waitForTimeout(400);
+        e = await etat(); ok('cm-depuis : gardé après rechargement', e.n === 1 && e.depuis, e);
+      }
+      await page.click('.cm-fond .cm-croix'); await page.waitForTimeout(900);
+      const h = page.url();
+      ok(`cm-depuis (${nom}) : ✕ ${attendu ? 'revient à la page d\'avant' : 'va à la page de fond'}`, attendu ? h === 'about:blank' : h.includes('#courses'), h);
+    }
+    await ctx.close();
   }
 
   /* ---------- aucun tableau plus large que son cadre, à 360 et 390 px, sur toutes les pages ---------- */
@@ -925,7 +978,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.unroute('**/*.json');
     await page.route('**/races/fx-tour-test.json', async r => { const rep = await r.fetch(), d = await rep.json(); d.name = 'Tour relu'; await r.fulfill({ json: d }); });
     await page.click('.fe-actu'); await att();
-    ok('↻ : données relues, défilement gardé', (await page.evaluate(() => state.vue.page.querySelector('h1').textContent)).includes('Tour relu') && Math.abs((await lu())[1] - l0[1]) <= 2, await lu());
+    ok('↻ : données relues, défilement gardé', (await page.evaluate(() => state.vue.F.el.querySelector('h1').textContent)).includes('Tour relu') && Math.abs((await lu())[1] - l0[1]) <= 2, await lu());
     await ctx.close();
     erreurs.length = avantE3;   // pannes provoquées exprès
   }
@@ -974,7 +1027,7 @@ def main():
             "coureur2": "merlier-tim-19921030" if args.reel else ""}
     env = dict(os.environ, NODE_PATH=NODE_PATH, APERCU_CONF=json.dumps(conf))
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
-        f.write(SCRIPT_NODE.replace("#main_PREMIER", PREMIER))
+        f.write(SCRIPT_NODE.replace("#main_PREMIER", PREMIER).replace("#tete_PREMIER", TETE))
         script = f.name
     try:
         r = subprocess.run(["node", script], env=env, capture_output=True, text=True, timeout=900)
