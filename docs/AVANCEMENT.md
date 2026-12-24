@@ -340,3 +340,7 @@ finie avant la reprise, puis l'UCI n'est plus sollicitée pour les archives. Aut
   équipes attribués aux équipes. Archives : sources brutes sur la branche `sources`, toutes terminées ; dernier passage Wikidata le 23/12.
   Foot : trêve des coupes ; championnats du 21 et du 22/12 complets ; relevé des transferts toutes les heures environ. À surveiller :
   `lncpro.fr` en panne (délais dépassés, classement FDJ non rafraîchi) ; 2 scores norvégiens faux chez ESPN (correction en préparation).
+- **Bilan du 24/12 (6 h 15 UTC)** : aucun échec en 24 h dans les quatre dépôts ; battements continus. `update.yml` 21/21 ; `lncpro.fr` répond de
+  nouveau (dernière panne le 23/12 vers 7 h UTC). Transferts 2027 : 1 492 mouvements, 1 053 reliés à un coureur. Six sources d'archives
+  terminées, archives 2009-2025 complètes, dernier passage Wikidata le 23/12. Foot : trêve des coupes ; aucun match majeur les 22 et 23/12,
+  secondaires complets. Serveur de notifications sans erreur ; surveillance des battements inactive (`JETON_GITHUB` attendu).
