@@ -1025,6 +1025,8 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.click('.cal-item.future .et-l');
     ok('à venir : étoile enregistrée sans ouvrir la fiche', (await page.evaluate(() => JSON.parse(localStorage.getItem('velo-favoris-courses') || '[]').length)) === 1 && page.url().includes('vue=avenir')
       && (await page.$eval('.cal-item.future .et-l', b => b.getAttribute('aria-pressed'))) === 'true');
+    ok('à venir : section Favoris en tête de la page', (await page.$$('#main .fav .fav-l')).length === 1
+      && await page.evaluate(() => document.querySelector('#main .fav').getBoundingClientRect().top < document.querySelector('.cal-item.future').getBoundingClientRect().top));
     await page.click('.cal-item.future .et-l');
     ok('à venir : étoile retirée', (await page.evaluate(() => JSON.parse(localStorage.getItem('velo-favoris-courses') || '[]').length)) === 0);
     // favoris : ajout, ordre, stockage corrompu

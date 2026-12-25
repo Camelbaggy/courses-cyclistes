@@ -4556,7 +4556,7 @@ async function pageCourses(r, tok) {
     ? `<details class="nc"><summary>Derniers résultats d'étape (${ix.latest.length})</summary><div class="stack" style="margin-top:8px">${ix.latest.map(carteAccueil).join("")}</div></details>` : "";
   const fin = !info.cal && ix.complete ? `<div class="nb-row"><a class="nb-a" href="${esc(hrefClassements({ sub: "uci", saison: y }))}">Classement UCI de fin de saison ${esc(y)}</a></div>` : "";
   main.innerHTML = `<div class="pg">${enteteListe("Courses", avenir ? "" : `Saison ${y}`)}
-    ${vuesCourses(r2, y, info, rs.length, up.length)}
+    ${vuesCourses(r2, y, info, rs.length, up.length)}${f === "all" ? slotFavoris("courses") : ""}
     <div class="tools">${avenir ? "" : selSaison}${chipsCat(CATS, f, c => hrefCourses({ ...r2, cat: c }))}</div>
     ${avenir && calendrier.partiel ? messageErreur("Calendrier incomplet : une saison n'a pas pu être chargée.", "retry") : ""}
     ${fin}${latest}${avenir ? "" : f === "all" ? blocVictoiresFr(ix) : ""}
@@ -5051,7 +5051,12 @@ document.addEventListener("click", e => {
     try { i.showPicker(); } catch (err) { i.focus(); i.click(); }
     return;
   }
-  if (t.dataset.action === "fav-course") { favoris("courses").bascule({ id: t.dataset.id, n: t.dataset.n, f: t.dataset.f }); majFavoris(); return; }
+  if (t.dataset.action === "fav-course") { 
+    const avant = t.getBoundingClientRect().top;
+    favoris("courses").bascule({ id: t.dataset.id, n: t.dataset.n, f: t.dataset.f }); majFavoris();
+    if (defileur() !== window || window.scrollY > 0) defileur().scrollBy(0, t.getBoundingClientRect().top - avant);   // la section Favoris grandit au-dessus : la ligne touchée ne bouge pas
+    return;
+  }
   if (t.dataset.action === "fav-edit") { favEdit = favEdit === t.dataset.type ? "" : t.dataset.type; majFavoris(); return; }
   if (t.dataset.action === "fav-dep") {
     const { type, id, d } = t.dataset; favoris(type).deplacer(id, +d); majFavoris();
