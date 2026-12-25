@@ -102,6 +102,7 @@ main { max-width: 1040px; margin: 0 auto; padding: var(--sp4) calc(var(--sp4) + 
 }
 @media (hover: hover) { .card.click:hover, a.card:hover { box-shadow: var(--sh2); transform: translateY(-1px); } }
 .card.click { cursor: pointer; width: 100%; text-align: left; display: block; }
+.card.click.cal-item { display: flex; }
 .card.click:active { background: var(--elev); }
 .card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .race-name { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
@@ -1015,6 +1016,14 @@ details.jc > summary::before { content: none !important; }
 .fav { display: flex; flex-direction: column; gap: var(--sp2); }
 .fav-tete { display: flex; align-items: center; justify-content: space-between; gap: var(--sp2); }
 .fav-org { min-height: 44px; padding: 0 var(--sp3); background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.et-l { flex: none; align-self: center; position: relative; z-index: 2; width: 44px; height: 44px; margin: -4px -8px -4px 0; padding: 0; border: 0; background: none; color: var(--tx3); cursor: pointer; }
+.et-l svg { width: 22px; height: 22px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.et-l[aria-pressed="true"] { color: var(--accent); }
+.et-l[aria-pressed="true"] svg { fill: currentColor; }
+.et-l:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: var(--r1); }
+.crow.crow-et { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
+.pro-ed { display: flex; justify-content: space-between; align-items: center; gap: var(--sp3); margin-bottom: var(--sp3); text-align: left; }
+.pro-ed > div:last-child { text-align: right; }
 .fav-fls { display: flex; gap: var(--sp2); position: relative; z-index: 2; }
 .fav-fl { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--s2); color: var(--tx); font-size: 1.1rem; cursor: pointer; }
 .fav-fl:disabled { opacity: .35; cursor: default; }
@@ -1311,9 +1320,20 @@ function listeCourses(tout, ouvrirTout) {
   const ouvert = courant < 0 ? 0 : courant;   // le mois en cours, sinon le premier de la liste (le plus récent, ou le prochain)
   return groupes.map((g, i) => htmlGroupe(g.m, `${g.n} course${g.n > 1 ? "s" : ""}`, g.html, ouvrirTout || i === ouvert, "mois")).join("");
 }
+/** Clé d'épreuve d'une ligne d'index (`k` : clé canonique publiée quand la course a changé de nom). */
+const cleCourse = r => r.k || cleEdition(r.name, r.country);
+/** Fiche d'une course à venir : son parcours s'il est publié, sinon la fiche de l'épreuve. */
+const hrefFutur = u => hrefAVenir(u.parcours) || (cleCourse(u) ? hrefEpreuve(cleCourse(u)) : "");
+/** Étoile d'une ligne de course (favori = l'épreuve, toutes éditions confondues). */
+function etoileLigne(cle, nom, f) {
+  const F = cle && favoris("courses");
+  if (!F) return "";
+  const oui = F.a(cle);
+  return `<button type="button" class="et-l" data-action="fav-course" data-id="${esc(cle)}" data-n="${esc(nom)}" data-f="${esc(f || "")}" aria-pressed="${oui}" aria-label="${oui ? "Retirer des favoris" : "Ajouter aux favoris"} : ${esc(nom)}">${ETOILE}</button>`;
+}
 function carteCourse(r) {
   const cs = catStyle(r.category);
-  const fiche = r._futur ? hrefAVenir(r.parcours) : "";
+  const fiche = r._futur ? hrefFutur(r) : "";
   const nomHtml = r._futur
     ? fiche ? `<a class="race-name stretch" href="${esc(fiche)}">${esc(nomC(r.name))}</a>` : `<span class="race-name">${esc(nomC(r.name))}</span>`
     : `<a class="race-name stretch" href="${esc(hrefCourse(r.id, ""))}" data-open="${esc(r.id)}" data-stage="">${esc(nomC(r.name))}</a>`;
@@ -1324,7 +1344,7 @@ function carteCourse(r) {
         ${r._futur ? ' <span class="badge">à venir</span>' : r.status === "in_progress" ? ` <span class="badge live">en cours · ${r.stages_done}${r.stages_total ? "/" + r.stages_total : ""} étapes</span>` : ""}
         ${r.race_type === "stage_race" && !r._futur && r.status !== "in_progress" ? ` <span class="badge">${r.stages_done} étapes</span>` : ""}</div>
         ${!r._futur && (r.winner || r.leader) ? `<div class="small" style="margin-top:4px">${r.winner ? "Vainqueur" : "Leader"} : ${drapeauDe(v)} <b>${nomDe(v, an)}</b></div>` : ""}
-      </div>`;
+      </div>${r._etoile ? etoileLigne(cleCourse(r), nomC(r.name), r.flag) : ""}`;
   return `<div class="card ${r._futur ? fiche ? "click cal-item future lk" : "cal-item future" : "click cal-item lk"}" style="${cs ? cs + ";" : ""}margin-bottom:6px">${inner}</div>`;
 }
 
@@ -1346,14 +1366,15 @@ async function pageAvenir(r, tok) {
   titre(nom);
   const head = poserTete({ cls: "id-course", media: u ? flag(u.flag, u.country) : "", titre: nom, sur: "Course", cat: u ? catStyle(u.category) : "",
     sub: `<span>${esc(plage(debut, fin))}</span>`, ligne: u ? `<div class="hero-pills">${catBadge(u.category, u.uci_class)}</div>` : "" });
-  const cle = u && cleEdition(u.name, u.country);
+  const cle = u && cleCourse(u);
   if (cle) poserEtoile("courses", { id: cle, n: nom, f: u.flag || "" });
   const lignes = E.map(e => {
     const meta = [dateCourte(e.date), e.km != null ? `${String(e.km).replace(".", ",")} km` : "", e.type, e.heure_depart ? `départ ${e.heure_depart}` : "",
       e.heure_arrivee ? `arrivée ${e.heure_arrivee.join(" - ")}` : ""].filter(Boolean).join(" · ");
     return `<div class="crow et-av-l"><span class="rk">${e.n != null ? esc(e.n) : ""}</span><div><div class="nm">${esc([e.de, e.vers].filter(Boolean).join(" → "))}</div><div class="sm">${esc(meta)}</div></div></div>`;
   }).join("");
-  body.innerHTML = htmlArticle({ head, infobox: "", main: lignes ? `<div class="crows">${lignes}</div>` : htmlVide("Parcours indisponible.") });
+  body.innerHTML = htmlArticle({ head, infobox: "", main: (lignes ? `<div class="crows">${lignes}</div>` : htmlVide("Parcours indisponible."))
+    + (cle ? `<div class="nb-row"><a class="nb-a" href="${esc(hrefEpreuve(cle))}">Palmarès et éditions</a></div>` : "") });
   finPage(tok);
 }
 
@@ -3229,7 +3250,8 @@ async function construireEpreuve(cle) {
   const [F] = await Promise.all([fichierCourses(lettreId(cle)), chargerPays(), chargerMaillots()]);
   const C = aPropre(F, cle) ? F[cle] : null;
   if (C) (C.editions || []).forEach(noterChemin);
-  return { cle, C };
+  const auj = aujourdhui(), av = await courseAVenir().then(l => l.find(u => cleCourse(u) === cle && (u.end_date || u.start_date || "") >= auj), () => null);
+  return { cle, C, av };
 }
 function ongletsEpreuve(ep) {
   const C = ep.C, E = C.editions || [], H = C.historique || [], R = C.records_historique || C.records || {}, out = [];
@@ -3350,10 +3372,26 @@ function htmlHistoriqueEpreuve(ep) {
   });
   return `${htmlTableau([{ l: "Saison" }, { l: "Nom", w: true }, { l: "Classe", tl: true }], rows)}`;
 }
+/** Prochaine édition d'après le calendrier ; lien vers le parcours s'il est publié. */
+function htmlProchaineEdition(u) {
+  if (!u) return "";
+  const h = hrefAVenir(u.parcours), dates = esc(plage(u.start_date, u.end_date)), an = (pd(u.start_date) || {}).y;
+  return `<div class="card pro-ed${h ? " click lk" : ""}"><div><div class="small muted">Prochaine édition</div>${h ? `<a class="stretch" href="${esc(h)}"><b>${dates} ${esc(an || "")}</b></a>` : `<b>${dates} ${esc(an || "")}</b>`}</div>
+    <div>${catBadge(u.category, u.uci_class)}${h ? '<div class="small">Parcours ›</div>' : ""}</div></div>`;
+}
 const ONGLET_EPREUVE = { palmares: htmlPalmaresEpreuve, records: htmlRecordsEpreuve, historique: htmlHistoriqueEpreuve };
 function renderEpreuve() {
   const ep = state.ep, body = cible();
   if (!ep || !state.route || state.route.nom !== "epreuve") return;
+  if (!ep.C && ep.av) {   // course du calendrier sans édition dans nos données
+    const u = ep.av, nom = nomC(u.name);
+    titre(nom);
+    poserEtoile("courses", { id: ep.cle, n: nom, f: u.flag || "" });
+    const head = poserTete({ cls: "id-course", media: flag(u.flag, u.country), titre: nom, sur: "Course", cat: catStyle(u.category),
+      sub: `<span>${esc(plage(u.start_date, u.end_date))}</span>`, ligne: `<div class="hero-pills">${catBadge(u.category, u.uci_class)}</div>` });
+    body.innerHTML = htmlArticle({ head, infobox: "", main: htmlVide("Aucune édition dans nos données.") });
+    return;
+  }
   if (!ep.C) {
     titre("Épreuve");
     body.innerHTML = `<div class="pg"><div class="vide">Épreuve introuvable dans les archives.</div></div>`;
@@ -3365,9 +3403,9 @@ function renderEpreuve() {
   poserEtoile("courses", fav);
   reparerFavori("courses", fav);
   const head = poserTete(A.tete), defs = ongletsEpreuve(ep);
-  if (!defs.length) { body.innerHTML = htmlArticle({ head, infobox: "", main: `${htmlVide("Aucune édition terminée dans nos données.")}${A.infobox}`, navbox: A.navbox }); return; }
+  if (!defs.length) { body.innerHTML = htmlArticle({ head, infobox: "", main: `${htmlProchaineEdition(ep.av)}${htmlVide("Aucune édition terminée dans nos données.")}${A.infobox}`, navbox: A.navbox }); return; }
   if (!defs.some(d => d.k === state.etab)) state.etab = defs[0].k;
-  ep.premier = { cle: defs[0].k, html: tuilesEpreuve(ep) + A.infobox };
+  ep.premier = { cle: defs[0].k, html: htmlProchaineEdition(ep.av) + tuilesEpreuve(ep) + A.infobox };
   body.innerHTML = htmlArticle({ head, infobox: "", navbox: A.navbox,
     main: `${htmlOnglets(defs, state.etab, "etab", "etabs", "econtent")}<div class="tabcontent" id="econtent" role="tabpanel"></div>` });
   majContenuEpreuve();
@@ -3975,6 +4013,8 @@ const cacherFavoris = oui => cible().querySelectorAll(".fav-slot").forEach(n => 
 const slotFavoris = type => `<div class="fav-slot" data-fav="${type}">${htmlFavoris(type)}</div>`;
 function majFavoris() {
   document.querySelectorAll(".fav-slot").forEach(n => { n.innerHTML = htmlFavoris(n.dataset.fav); });
+  const F = favoris("courses");
+  if (F) document.querySelectorAll(".et-l").forEach(b => { const oui = F.a(b.dataset.id); b.setAttribute("aria-pressed", String(oui)); b.setAttribute("aria-label", `${oui ? "Retirer des favoris" : "Ajouter aux favoris"} : ${b.dataset.n}`); });
   if (state.vue) majEtoile(state.vue);
 }
 document.addEventListener("change", e => { if (e.target.id === "jb-input" && e.target.value) allerJour(e.target.value); });
@@ -4374,7 +4414,7 @@ function htmlJourCourse(e, m) {
     v ? ligne("Vainqueur", `${nomJ(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
     fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
     lg ? ligne("Leader", nomJ(lg)) : "",
-    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : fiche ? `<a class="jc-voir" href="${esc(fiche)}">Voir le parcours ›</a>` : "",
+    href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : fiche ? `<a class="jc-voir" href="${esc(fiche)}">${fiche.startsWith("#avenir/") ? "Voir le parcours" : "Voir la course"} ›</a>` : "",
   ].join("");
   return `<details class="jc" data-jc="${esc(id)}" style="${catStyle(m.cat)}"${joursFermes.has(id) ? "" : " open"}>
     <summary>${m.f ? flag(m.f, "") : "<span></span>"}<span class="jc-t"><b>${esc(nomC(m.n || ""))}</b>${sous ? `<small>${esc(sous)}</small>` : ""}</span>${catBadge(m.cat, m.cl)}<svg class="jc-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg></summary>
@@ -4406,7 +4446,7 @@ async function majJour() {
     const an = Number(jour.slice(0, 4)), J = await chargerJours(an);
     const L = (J && J.jours && J.jours[jour]) || [];
     if (L.some(e => (J.courses[e.r] || {}).av)) {   // courses sans fiche : parcours publié d'après le calendrier à venir
-      state.parcoursAv = new Map((await courseAVenir()).filter(u => hrefAVenir(u.parcours)).map(u => [`av-${slugEquipe(u.name)}-${u.start_date}`, hrefAVenir(u.parcours)]));
+      state.parcoursAv = new Map((await courseAVenir()).filter(hrefFutur).map(u => [`av-${slugEquipe(u.name)}-${u.start_date}`, hrefFutur(u)]));
     }
     // jour d'une saison passée : sa fiche se lit directement dans les archives
     if (an < Math.min(...((state.saisons && state.saisons.available) || [state.current]))) L.forEach(e => noterChemin({ race_id: e.r, season: an }));
@@ -4500,9 +4540,9 @@ async function pageCourses(r, tok) {
   const r2 = { ...r, saison: y, vue: r.vue === "avenir" && info.cal ? "avenir" : "resultats" };
   const calendrier = info.cal ? await courseAVenir() : [];
   if (tok !== state.routeTok) return;
-  const rs = ix.races || [], up = calendrier.map(u => ({ ...u, _futur: true })), avenir = r2.vue === "avenir";
+  const rs = ix.races || [], up = calendrier.map(u => ({ ...u, _futur: true, _etoile: true })), avenir = r2.vue === "avenir";
   let tout = avenir ? up
-    : rs.map(x => ({ ...x, _futur: false })).sort((a, b) => (b.start_date || "").localeCompare(a.start_date || "") || (a.name || "").localeCompare(b.name || ""));
+    : rs.map(x => ({ ...x, _futur: false, _etoile: info.cal })).sort((a, b) => (b.start_date || "").localeCompare(a.start_date || "") || (a.name || "").localeCompare(b.name || ""));
   const f = r2.cat;
   if (f !== "all") tout = tout.filter(x => x.category === f);
   let liste;
@@ -4553,9 +4593,9 @@ function rowEpreuve(e) {
   const cat = catEpreuve(e), s = e.s || [], ys = s.length ? (s[0] === s[1] ? String(s[0]) : `${s[0]}–${s[1]}`) : "";
   const sm = [e.type && TYPES_EPREUVE[e.type] ? TYPES_EPREUVE[e.type] : "", ys, nomPays(e.pays)].filter(Boolean).join(" · ");
   const cs = catStyle(cat);
-  return `<a class="crow${cat ? " crow-cat" : ""}${e.pays === "FRA" ? " fr" : ""}"${cs ? ` style="${cs}"` : ""} href="${esc(hrefEpreuve(e.k))}">${flag(e.f, nomPays(e.pays))}
-    <div><div class="nm">${esc(nomC(e.n))}${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
-    <div class="rt"><b>${esc(e.ed)}</b>édition${e.ed > 1 ? "s" : ""}</div></a>`;
+  return `<div class="crow lk crow-et${cat ? " crow-cat" : ""}${e.pays === "FRA" ? " fr" : ""}"${cs ? ` style="${cs}"` : ""}>${flag(e.f, nomPays(e.pays))}
+    <div><div class="nm"><a class="stretch" href="${esc(hrefEpreuve(e.k))}">${esc(nomC(e.n))}</a>${cat ? ` ${catBadge(cat, e.cl)}` : ""}</div><div class="sm">${esc(sm)}</div></div>
+    <div class="rt"><b>${esc(e.ed)}</b>édition${e.ed > 1 ? "s" : ""}</div>${etoileLigne(e.k, nomC(e.n), e.f)}</div>`;
 }
 function majBoutonPlus(box, reste, action, pas) {
   const btn = box.querySelector(`button.more[data-action="${action}"]`);
@@ -5011,6 +5051,7 @@ document.addEventListener("click", e => {
     try { i.showPicker(); } catch (err) { i.focus(); i.click(); }
     return;
   }
+  if (t.dataset.action === "fav-course") { favoris("courses").bascule({ id: t.dataset.id, n: t.dataset.n, f: t.dataset.f }); majFavoris(); return; }
   if (t.dataset.action === "fav-edit") { favEdit = favEdit === t.dataset.type ? "" : t.dataset.type; majFavoris(); return; }
   if (t.dataset.action === "fav-dep") {
     const { type, id, d } = t.dataset; favoris(type).deplacer(id, +d); majFavoris();

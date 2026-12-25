@@ -71,6 +71,7 @@ data/ranking-<année>.json     classement UCI de fin de saison d'une saison term
   "season": 2026,
   "races": [ RaceSummary, ... ],            // toutes les courses suivies de la saison, triées par date
   "upcoming": [ UpcomingRace, ... ],        // courses à venir (peut être vide)
+                                            // `k` (races et upcoming) : clé canonique d'épreuve, seulement si le nom a changé (alias_courses.json)
   "latest": [ LatestItem, ... ],            // 20 derniers résultats (étapes ou courses), plus récent d'abord
   "fdj_united_series": {                    // null si indisponible
     "source": "lnc", "updated": "2026-10-04",
