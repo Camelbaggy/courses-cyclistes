@@ -3,6 +3,7 @@
 """Bilan quotidien des collectes en UNE commande, sortie de quelques lignes (décision du propriétaire, 25/12/2026 : un minimum de tokens).
 
     python tools/bilan.py [--heures 25]     # lecture seule, `gh` requis ; code 0 = rien d'anormal, 1 = au moins une anomalie
+    python tools/bilan.py --sans-echecs     # bilan.yml : les échecs de workflow sont déjà annoncés par le serveur (alertes de panne)
     python tools/bilan.py --test            # sans réseau
 
 Quatre dépôts : échecs non repris par un passage réussi du même workflow, battement arrêté, passage en file depuis plus de 2 h ; soirées de coupe
@@ -10,6 +11,7 @@ et jours de championnat non terminés ; archives et sources ; serveur de notific
 import base64
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 import urllib.request
@@ -43,14 +45,16 @@ def passages(depot, depuis):
         page += 1
 
 
-def analyser(depot, runs, maintenant):
+def analyser(depot, runs, maintenant, echecs=True):
     """(anomalies, nombre d'échecs repris)."""
     ano, repris = [], 0
     for r in runs:
+        if r["path"].startswith(".github/workflows/bilan.yml"):   # son propre échec d'hier n'est pas une panne d'aujourd'hui
+            continue
         if r["conclusion"] in ECHECS:
             if any(x["workflow_id"] == r["workflow_id"] and x["conclusion"] == "success" and x["created_at"] > r["created_at"] for x in runs):
                 repris += 1
-            else:
+            elif echecs:
                 ano.append(f"{depot} : échec non repris « {r['name']} » {r['created_at'][5:16]} (run {r['id']})")
         elif r["status"] in ("queued", "waiting", "pending", "requested") and maintenant - date(r["created_at"]) > dt.timedelta(hours=2):
             ano.append(f"{depot} : « {r['name']} » en file depuis plus de 2 h (run {r['id']})")
@@ -75,7 +79,7 @@ def etats(soirees, champ, second, cn, maintenant):
     return ano
 
 
-def bilan(heures):
+def bilan(heures, echecs=True):
     maintenant = dt.datetime.now(dt.timezone.utc)
     ano, notes = [], []
 
@@ -90,7 +94,7 @@ def bilan(heures):
     for d in DEPOTS:
         runs = essai(passages, d, maintenant - dt.timedelta(hours=heures))
         if runs is not None:
-            a, r = analyser(d, runs, maintenant)
+            a, r = analyser(d, runs, maintenant, echecs)
             ano += a
             total, repris = total + len(runs), repris + r
     notes.append(f"{total} passages, {repris} échec(s) repris seul(s)")
@@ -124,6 +128,8 @@ def bilan(heures):
     print(("RIEN D'ANORMAL" if not ano else f"{len(ano)} ANOMALIE(S)") + " · " + " · ".join(notes))
     for a in ano[:15]:
         print("- " + a)
+        if os.environ.get("GITHUB_ACTIONS"):
+            print("::error::" + a)
     return 1 if ano else 0
 
 
@@ -135,6 +141,8 @@ def _test():
     assert analyser("d", [bat, r(1, 1, "failure", 1), r(2, 1, "success", 2)], m) == ([], 1)
     a, _ = analyser("d", [bat, r(1, 1, "success", 1), r(2, 1, "timed_out", 2), r(3, 2, "cancelled", 2)], m)
     assert len(a) == 1 and "run 2" in a[0]
+    assert analyser("d", [bat, r(1, 1, "failure", 1)], m, False) == ([], 0)
+    assert analyser("d", [bat, r(1, 5, "failure", 1, p="bilan.yml")], m) == ([], 0)
     assert "aucun battement" in analyser("d", [r(9, 9, "success", 5, p="battement.yml")], m)[0][0]
     assert "en file" in analyser("d", [bat, r(4, 3, None, 3, "queued")], m)[0][0]
     ok, ko = {"statut": "complet", "notifie": True}, {"statut": "partiel"}
@@ -147,4 +155,4 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         _test()
     else:
-        sys.exit(bilan(int(sys.argv[sys.argv.index("--heures") + 1]) if "--heures" in sys.argv else 25))
+        sys.exit(bilan(int(sys.argv[sys.argv.index("--heures") + 1]) if "--heures" in sys.argv else 25, "--sans-echecs" not in sys.argv))

@@ -43,8 +43,8 @@ source sont corrigées (`corrections_etapes.json`). Objectif initial : étapes 1
   championnats validés), CyclingRanking, Clics terminés ; Mémoire du Cyclisme : 1 édition restante ; the-sports : plus rien à lire, `termine`
   passera à vrai vers le 27/11 (page 1941 en 503 abandonnée après 3 jours, PR #104). Wikidata : identifiants externes collectés (20/11).
   Aucun échec depuis le 19/11 (voir les bilans quotidiens en fin de fichier).
-- **Tâche programmée** « bilan quotidien » (7 h 13 heure de Paris) : depuis le 25/12, `python tools/bilan.py` seul (4 dépôts, une commande, ni agent
-  ni note ici quand tout va bien : demande du propriétaire, économie de tokens).
+- **Bilan quotidien** : `bilan.yml` (`tools/bilan.py`, 5 h 23 et 11 h 23 UTC, sans Claude) ; anomalie = passage en échec, annoncé par les alertes de panne de
+  l'appli. La tâche programmée de Claude est supprimée dès que ces alertes sont actives chez le propriétaire (décision du 25/12/2026).
 - **Questions posées au propriétaire, sans réponse** : (1) la sélection Museo doit-elle aussi retenir les courses présentes au calendrier
   CyclingRanking (et à partir de combien d'étoiles) ? (2) l'accord de Mémoire du Cyclisme couvre-t-il les anciennes compositions d'équipes
   archivées sur web.archive.org (rubrique « Equipes » de Clics) ?

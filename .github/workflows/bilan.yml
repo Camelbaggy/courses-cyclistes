@@ -1,0 +1,32 @@
+name: Bilan des collectes
+
+# Contrôle quotidien des quatre dépôts sans Claude (demande du propriétaire, 25/12/2026) : tools/bilan.py. Une anomalie met ce passage en ÉCHEC, que
+# les alertes de panne du serveur de notifications (coupes-europe, serveur-notifs/) annoncent dans l'appli. Lecture seule. Deux heures par jour : GitHub
+# saute des réveils programmés, et une anomalie passagère du matin est ainsi effacée par la réussite suivante.
+on:
+  schedule:
+    - cron: '23 5 * * *'
+    - cron: '23 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: bilan
+  cancel-in-progress: false
+
+jobs:
+  bilan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/bilan.py
+          sparse-checkout-cone-mode: false
+      - name: Bilan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/bilan.py --sans-echecs
