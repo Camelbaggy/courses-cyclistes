@@ -740,7 +740,18 @@ def reconstruire_saison_archive(dossier: str, annee: int) -> None:
 
 # --------------------------------------------------------------------------- index
 
+def _avec_cle(ligne: Dict, alias: Dict[str, str]) -> Dict:
+    """Ligne d'index + `k` = clé canonique quand le nom a changé (le calendrier et les résultats nomment parfois autrement la même course :
+    favoris et fiche d'épreuve). Calendrier de la LNC (épreuves de la Ligue nationale, toutes en France) : pays complété, il n'y est pas écrit."""
+    ligne = {c: v for c, v in ligne.items() if c != "k"}
+    if ligne.get("source") == "lnc" and not ligne.get("country"):
+        ligne.update(country="FRA", flag="fr")
+    k = _cle_suivie(ligne.get("name"), ligne.get("country"), alias)
+    return {**ligne, "k": k} if k else ligne
+
+
 def build_index(races: List[Dict], season: int, upcoming: List[Dict], fdj: Optional[Dict]) -> Dict:
+    alias = charger_alias(os.path.join(RACINE, "alias_courses.json"))
     races = sorted(races, key=lambda r: (r.get("start_date") or "", r["name"]))
     latest, wins = [], []
     for race in races:
@@ -770,8 +781,8 @@ def build_index(races: List[Dict], season: int, upcoming: List[Dict], fdj: Optio
     return {
         "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "season": season,
-        "races": [{k: r.get(k) for k in SUMMARY_KEYS} for r in races],
-        "upcoming": upcoming,
+        "races": [_avec_cle({k: r.get(k) for k in SUMMARY_KEYS}, alias) for r in races],
+        "upcoming": [_avec_cle(u, alias) for u in upcoming],
         "latest": latest[:LATEST_COUNT],
         "fdj_united_series": fdj,
         "french_wins": wins,
@@ -2485,6 +2496,8 @@ def _tests_jours() -> None:
     assert "s" not in j26["jours"]["2026-12-30"][0] and j26["courses"]["uci-1"]["e"] == 1
     j27 = construire_jours(2027, [tour, un], avenir, dt.date(2026, 12, 30))
     assert list(j27["jours"]) == ["2027-01-01", "2027-01-02", "2027-01-19", "2027-01-20"], j27
+    assert _avec_cle({"name": "Kuurne-Brussels-Kuurne", "country": "BEL"}, {"kuurne brussels kuurne|BEL": "kuurne brussel kuurne|BEL"})["k"] == "kuurne brussel kuurne|BEL"
+    assert _avec_cle({"name": "Tour de Vendée", "country": None, "source": "lnc", "k": "vieux|X"}, {}) == {"name": "Tour de Vendée", "country": "FRA", "source": "lnc", "flag": "fr"}
     assert j27["courses"]["av-down-under-2027-01-19"]["av"] == 1 and j27["jours"]["2027-01-01"] == [{"r": "uci-1", "st": "prevu"}]
     tour_av = [{"name": "Tour de France", "start_date": "2027-07-02", "end_date": "2027-07-04", "parcours": "p"}]
     jp = construire_jours(2027, [], tour_av, dt.date(2027, 1, 1), {"p": {"etapes": [

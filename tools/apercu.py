@@ -1018,6 +1018,15 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.click('#menu-btn'); await att(); await page.goBack(); await att();
     ok('retour avec le menu ouvert : ferme le menu, la page reste', !(await page.evaluate(() => window.Commun.menuOuvert())) && (await et()).h.startsWith('#courses'), await et());
 
+    // étoile et fiche des courses à venir (signalé par le propriétaire le 25/12/2026 : ni l'une ni l'autre)
+    await aller('#courses?vue=avenir'); await page.waitForSelector('.cal-item.future');
+    const nAv = (await page.$$('.cal-item.future')).length;
+    ok('à venir : chaque course a son étoile et sa fiche', nAv > 0 && (await page.$$('.cal-item.future .et-l')).length === nAv && (await page.$$('.cal-item.future .stretch')).length === nAv, nAv);
+    await page.click('.cal-item.future .et-l');
+    ok('à venir : étoile enregistrée sans ouvrir la fiche', (await page.evaluate(() => JSON.parse(localStorage.getItem('velo-favoris-courses') || '[]').length)) === 1 && page.url().includes('vue=avenir')
+      && (await page.$eval('.cal-item.future .et-l', b => b.getAttribute('aria-pressed'))) === 'true');
+    await page.click('.cal-item.future .et-l');
+    ok('à venir : étoile retirée', (await page.evaluate(() => JSON.parse(localStorage.getItem('velo-favoris-courses') || '[]').length)) === 0);
     // favoris : ajout, ordre, stockage corrompu
     await aller('#coureur/epure-paul-19970711');
     await page.click('.fe-etoile'); await aller('#coureurs');
