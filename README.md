@@ -12,4 +12,4 @@ officiels, notification ntfy.
 - **Automatisation** : `.github/workflows/update.yml`, toutes les heures de 13 h à 22 h UTC + 6 h 41 UTC.
 - **Configuration** : secrets `GEMINI_API_KEY`, `NTFY_TOPIC` ; variable `DASHBOARD_URL`.
 
-Documentation technique : `CLAUDE.md`, spécification : `docs/SPEC.md`, recherches sur les sources : `docs/recherche/`.
+Documentation technique : `CLAUDE.md` (essentiel et sommaire) et `docs/regles/` (détail), spécification : `docs/SPEC.md`, recherches sur les sources : `docs/recherche/`.
