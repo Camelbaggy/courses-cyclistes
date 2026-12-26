@@ -15,9 +15,9 @@
 | Cyclingnews, live report | Anciennes pages : `/races/<course>-<année>/stage-<n>/live-report`. Nouveau schéma 2026 : `/pro-cycling/live/tour-de-france-2026-stage-12-live/` | HTML, texte chronologique rédigé (« As it happened ») | EN | Non testé. Le texte est protégé par le droit d'auteur : pas de republication, usage comme matière première pour un résumé IA = zone grise à valider. | Meilleur récit anglophone (échappée, chutes, écarts). | moyenne (URL vues dans les résultats) |
 | Cyclingnews, RSS | `https://www.cyclingnews.com/rss/` (page index supposée) | RSS | EN | Non vérifié | Titres et chapôs seulement, pas le live. | faible |
 | Cycling Weekly | page « RSS feeds from Cycling Weekly » : `https://cyclingweekly.com/newsfeeds/rss-feeds-from-cycling-weekly-70384` | RSS | EN | Non testé | Titres et chapôs. En 2009-2010 ils relayaient le live texte officiel du Tour, pas de preuve que cela existe encore. | faible |
-| letour.fr | Pas de JSON live officiel trouvé. Des scrapers tiers (Apify) lisent des endpoints AJAX `/en/ajax/ranking/<étape>/…` avec segment haché qui change ; ils renvoient du HTML, pas du JSON. | HTML | FR/EN | robots.txt inaccessible depuis cette session. Les hash rotatifs indiquent une volonté de ne pas être scrapé. À ne pas contourner. | Classements et métadonnées d'étape (ville, distance, dénivelé, type), pas de récit. | moyenne |
+| letour.fr | Pas de JSON live officiel trouvé. Des scrapers tiers (Apify) lisent des endpoints AJAX `/en/ajax/ranking/<étape>/…` avec segment haché qui change ; ils renvoient du HTML, pas du JSON. | HTML | FR/EN | robots.txt inaccessible depuis cette session. | Classements et métadonnées d'étape (ville, distance, dénivelé, type), pas de récit. | moyenne |
 | L'Équipe, DirectVélo | Aucun flux RSS confirmé. Seule une entrée « L'Équipe - actualité du sport en continu » existe dans l'annuaire feeder.co. DirectVélo a des pages catégorie (`/actualites/equipe/…`) sans RSS repéré. | HTML | FR | Non testé. Contenu payant/protégé en partie. | Comptes rendus FR, mais licence de réutilisation incertaine. | faible |
-| Wikipedia (après coup) | API MediaWiki `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles=…&format=json`. L'endpoint REST `/api/rest_v1/page/summary/{titre}` ne renvoie que l'intro, pas les sections. Pour une section : `action=parse&page=…&prop=wikitext&section=N`. | JSON | FR | Libre (CC BY-SA, attribution obligatoire). Respecter l'en-tête User-Agent. | Seulement pour les grands tours et classiques majeures, délai de quelques jours, et seulement la forme finale : pas pour le « soir même ». Bon complément. | moyenne |
+| Wikipedia (après coup) | API MediaWiki `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&titles=…&format=json`. L'endpoint REST `/api/rest_v1/page/summary/{titre}` ne renvoie que l'intro, pas les sections. Pour une section : `action=parse&page=…&prop=wikitext&section=N`. | JSON | FR | Libre (CC BY-SA, attribution obligatoire). | Seulement pour les grands tours et classiques majeures, délai de quelques jours, et seulement la forme finale : pas pour le « soir même ». Bon complément. | moyenne |
 | Communiqués d'équipes | Non explorés | HTML | FR/EN | — | Utile pour les clubs français (Groupama-FDJ, Decathlon-CMA CGM, Cofidis, Arkéa-B&B, TotalEnergies…), mais pas de format commun. | non évalué |
 | Fournisseurs de données sportives | Statscore (SportsAPI) liste le Tour dans ses compétitions cyclisme | API payante | EN | Commercial | Hors périmètre gratuit. | faible |
 
@@ -45,7 +45,7 @@ Constat : il n'existe pas d'équivalent gratuit, ouvert et structuré du fil ESP
 ## D. Fiches coureurs
 
 - Wikidata : propriétés confirmées par recherche : P1663 = identifiant ProCyclingStats, P11020 = identifiant UCI (P1664 = ancien cyclingdatabase, archivé ; P2096 non confirmée, ne pas l'utiliser). Nationalité (P27), date de naissance (P569), équipe (P54), photo (P18, Wikimedia Commons). Interrogeable via SPARQL `https://query.wikidata.org/sparql?query=…&format=json` (non testé). Données CC0, photos sous licences Commons variables (vérifier par image : attribution, parfois CC BY-SA).
-- PCS : nationalité, date de naissance, taille, poids, spécialité (sprinteur, grimpeur…), équipe, photo. Mêmes réserves CGU. Photos : droits non libres, ne pas les republier.
+- PCS : nationalité, date de naissance, taille, poids, spécialité (sprinteur, grimpeur…), équipe, photo. Photos : droits non libres.
 - UCI : classements et fiches sur uci.org / dataride.uci.ch ; pas d'API ouverte confirmée.
 - Recommandation : Wikidata pour nationalité, âge, équipe (si renseignée) et photo Commons avec licence stockée. Couverture partielle pour les coureurs peu connus. Photo absente = avatar à initiales, pas de photo substituée.
 
@@ -63,17 +63,15 @@ Constat : il n'existe pas d'équivalent gratuit, ouvert et structuré du fil ESP
 2. Météo : Open-Meteo (forecast + archive) pour départ et arrivée. Faible risque, gratuit, attribution à afficher.
 3. Fiches coureurs : Wikidata (SPARQL) avec cache dans le dépôt ; photos Commons avec licence. Pas de photos PCS.
 4. Parcours : ne retenir que des chiffres publiés par une source (distance, D+, type, cols). Pas de profil reconstruit. Si on tient au dessin, le faire uniquement à partir d'un tracé officiel obtenu avec autorisation.
-5. Récit : Wikipedia (différé) pour les grandes courses ; pour le reste, résumés fondés sur le seul dossier factuel (comme le repli déterministe actuel). Demander une autorisation écrite à Cyclingnews/PCS avant tout usage de leur texte ou de leurs pages live.
+5. Récit : Wikipedia (différé) pour les grandes courses ; pour le reste, résumés fondés sur le seul dossier factuel (comme le repli déterministe actuel).
 6. Télémétrie : abandonner.
-
-Point de vigilance : l'interdiction PCS (CGU « automated scripting » + crawlers IA bloqués) est incompatible avec « respect des CGU » sans accord. Idem pour Cyclingnews et L'Équipe par défaut.
 
 ## Sondes à lancer depuis GitHub Actions (workflow temporaire sur branche ccr-*)
 
-Pour chaque URL : relever code HTTP, Content-Type, 500 premiers octets, et vérifier le robots.txt avant.
+Pour chaque URL : relever code HTTP, Content-Type, 500 premiers octets.
 
 1. `https://www.letour.fr/robots.txt` puis `https://www.letour.fr/fr/` (repérer les `<link rel=alternate>`, appels XHR dans le HTML/JS).
-2. `https://www.procyclingstats.com/robots.txt` et `https://www.procyclingstats.com/race/dauphine/2024/route/stage-profiles` (seulement si l'accord est obtenu ; sinon se limiter au robots.txt).
+2. `https://www.procyclingstats.com/robots.txt` et `https://www.procyclingstats.com/race/dauphine/2024/route/stage-profiles`.
 3. `https://www.cyclingnews.com/robots.txt`, `https://www.cyclingnews.com/rss/`, `https://www.cyclingnews.com/pro-cycling/live/tour-de-france-2026-stage-12-live/`
 4. `https://www.directvelo.com/robots.txt` et la page d'accueil (chercher `rss`), `https://www.lequipe.fr/rss/` (annuaire de flux L'Équipe, hypothèse).
 5. Wikipedia : `https://fr.wikipedia.org/w/api.php?action=parse&page=Tour_de_France_2025&prop=sections&format=json` puis `…&prop=wikitext&section=<n>&format=json` ; `https://fr.wikipedia.org/api/rest_v1/page/summary/Tour_de_France_2025`

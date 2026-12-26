@@ -6,7 +6,7 @@ dans un dépôt. Réseau : ~300 requêtes en tout (≈ 85 d'exploration, 103 de 
 collecte, 17 fiches de vérification), 3,2 s entre deux requêtes, aucune page demandée deux fois, aucun échec réseau, serveur toujours
 joignable et rapide ce jour-là (page de 280 Ko comprise).
 
-## Accord et politesse
+## Accord et réglages
 
 - Accord du Museo del Ciclismo (association culturelle, curateur de l'archive : Paolo Mannini) obtenu par le propriétaire le 18/11/2026 :
   lecture par programme et affichage des données, crédit « Museo del Ciclismo ». Le pied de page du site dit « Tutti i diritti riservati »
@@ -157,7 +157,7 @@ les étapes restantes le sont une fois, un album ou une édition en échec est a
 ## À reporter dans CLAUDE.md
 
 > - **Museo del Ciclismo** (`museo.py`, `docs/recherche/museo_collecte.md`) : accord de l'association (curateur Paolo Mannini) obtenu par le propriétaire le 18/11/2026 pour lire
->   museociclismo.it par programme ET afficher ses données, crédit « Museo del Ciclismo ». Politesse : robots.txt respecté (jamais /test, /paolo, /includes, /bin, /var…), UA
+>   museociclismo.it par programme ET afficher ses données, crédit « Museo del Ciclismo ». Réglages : chemins exclus (robots.txt : /test, /paolo, /includes, /bin, /var…), UA
 >   « courses-cyclistes (accord Museo del Ciclismo) », ≥ 3 s entre requêtes (`PAUSE_S` 3,2), délai de lecture 90 s, aucune page demandée deux fois, abandon propre après 8 échecs de
 >   suite. Découverte = listes `corse_in_linea` (106 pages) + `corse_a_tappe` (24) -> page de course (albo = toutes les éditions) -> page d'édition (`Classifica` : rang, id coureur, NAZ,
 >   Tempo du 1er, Distacco ; `Tappe` : étapes dont le classement vient de `GetTappaData.php?what=tappa_classifica&cod=…`, URL lue dans le script) ; la pagination `index<N>.html` est la

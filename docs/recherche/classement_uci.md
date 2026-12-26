@@ -56,7 +56,7 @@ Renvoie un **tableau de groupes** (pas d'enveloppe `data`) : `{GroupId, GroupNam
 
 ## Conformité
 
-- Pages et XHR de l'iframe publique, sans login, cookie, jeton ni contournement ; aucun 403/429/challenge sur `dataride.uci.org`. Le jeton Bearer de uci.org n'est pas touché. Les règles de `sonde_uci.md` (robots.txt sans interdiction, pas de CGU propres aux iframes, attribution « Source : UCI DataRide » recommandée) s'appliquent.
+- Pages et XHR de l'iframe publique, sans login, cookie, jeton ni contournement ; aucun 403/429/challenge sur `dataride.uci.org`. Le jeton Bearer de uci.org n'est pas touché. Les constats de `sonde_uci.md` (robots.txt sans interdiction, pas de CGU propres aux iframes) valent aussi ici.
 - Charge : 1 requête de liste + 4 pages = 5 requêtes pour le classement complet. Le classement n'est recalculé qu'une fois par semaine (mardi) : une seule collecte par jour suffit.
 
 ## Limites

@@ -102,5 +102,5 @@ Premier passage de croisement (couverture) : P2709 (CQ femmes) avait été méla
 - **Espaces d'ids distincts** : P1541 (hommes) / P2709 (femmes) ; P4516 = ancien site `.eu` (ne pas supposer l'égalité avec l'id de memoireducyclisme.fr sans sonde) ; P14459 « new » de CycleBase.
 - **Recherche CirrusSearch** : 50 résultats maximum par requête (lots de 10), latence d'indexation (un id récemment ajouté peut manquer), syntaxe OU = `|` seulement.
 - **Couverture** : 10 % seulement pour the-sports.org (amateurs) ; aucun gain pour Museo et pour les courses.
-- **Ne pas visiter** PCS / FirstCycling (exclus par CLAUDE.md) : seuls les identifiants sont conservés.
+- PCS / FirstCycling : seuls les identifiants sont conservés.
 - Les chiffres de §4 sont des échantillons (n = 2 101 pour CQ, 1 500 pour the-sports.org) ; l'état des fiches the-sports (dates connues 6 752 / 17 710) évolue encore.

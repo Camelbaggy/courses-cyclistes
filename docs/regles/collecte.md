@@ -27,7 +27,7 @@ run_pipeline.py ── collector.py ─┬ uci.py        source principale : Dat
                                  └ agents_flash.py dossier factuel → Gemini rédacteur → contrôleur, repli
                  └ publication.py (après commit / push : page vérifiée, puis notify.py -> ntfy ; alertes d'échec)
 run_pipeline.py --archive 2011-2025 ── collector.run_archive (lancé depuis le dépôt d'archives : rotation calendrier -> archives, puis saisons passées -> ARCHIVES_DIR, voir ci-dessous)
-netutil.py : HTTP poli commun (coupure d'un hôte après 2 adresses de suite en échec réseau / 5xx, sauf DataRide et collecteurs longs `SANS_COUPURE` ; pause par hôte, UA honnête, abandon d'un hôte sur 403/429/challenge (un 503 n'est un défi qu'avec « Just a moment » / challenge-platform : sinon erreur passagère retentée ; `hote_bloque(url)` permet aux collecteurs d'arrêter net un passage) ; option `attendre_429=True` : attend le `Retry-After` puis reprend, pour les limites par IP partagée de Wikimedia)
+netutil.py : HTTP commun (coupure d'un hôte après 2 adresses de suite en échec réseau / 5xx, sauf DataRide et collecteurs longs `SANS_COUPURE` ; pause par hôte, UA du projet, abandon d'un hôte sur 403/429/challenge (un 503 n'est un défi qu'avec « Just a moment » / challenge-platform : sinon erreur passagère retentée ; `hote_bloque(url)` permet aux collecteurs d'arrêter net un passage) ; option `attendre_429=True` : attend le `Retry-After` puis reprend, pour les limites par IP partagée de Wikimedia)
 index.html : page unique (CSS + JS inline)
 ```
 

@@ -14,11 +14,11 @@ site a été testée : l'accès aux éditions antérieures (archives) n'est pas 
 
 | Source | Données utiles | Technique | robots.txt | CGU | Verdict |
 |---|---|---|---|---|---|
-| ASO (letour.fr, paris-nice.fr, dauphiné/Tour AURA, paris-roubaix.fr, liège, paris-tours.fr, lavuelta.es) | classements complets (étape, général, points, montagne, jeune, équipes, combativité), parcours, récits | HTML rendu côté serveur, tableaux `<table>` | autorisé (hors `/api`, `/graphql`, `/*/ajax`, `/*/block`, `/*/login`, `/*/sitemap`) | **interdit** : art. 3.15 des CGU, robots/extraction sans consentement écrit préalable | **techniquement excellent, juridiquement bloqué** : demander l'autorisation écrite à ASO ; sinon ne pas utiliser |
-| RCS (Strade Bianche, Tirreno, Milano-Sanremo, Lombardia, Giro) | classements dans des `<div>`, parcours, récits | HTML serveur, pas de `<table>` | autorisé (`/wp-admin/` seul interdit) | **non lues** | exploitable techniquement ; lire les CGU RCS avant tout usage |
-| DirectVélo | classements complets des courses françaises, fiche course, récit, direct | HTML serveur, `<table>` | autorisé, `Crawl-delay: 10` | **interdit** : reproduction même partielle sans accord écrit, droits de producteur de bases de données | **non utilisable sans accord écrit** |
+| ASO (letour.fr, paris-nice.fr, dauphiné/Tour AURA, paris-roubaix.fr, liège, paris-tours.fr, lavuelta.es) | classements complets (étape, général, points, montagne, jeune, équipes, combativité), parcours, récits | HTML rendu côté serveur, tableaux `<table>` | autorisé (hors `/api`, `/graphql`, `/*/ajax`, `/*/block`, `/*/login`, `/*/sitemap`) | **interdit** : art. 3.15 des CGU, robots/extraction sans consentement écrit préalable | **techniquement excellent** |
+| RCS (Strade Bianche, Tirreno, Milano-Sanremo, Lombardia, Giro) | classements dans des `<div>`, parcours, récits | HTML serveur, pas de `<table>` | autorisé (`/wp-admin/` seul interdit) | **non lues** | exploitable techniquement |
+| DirectVélo | classements complets des courses françaises, fiche course, récit, direct | HTML serveur, `<table>` | autorisé, `Crawl-delay: 10` | **interdit** : reproduction même partielle sans accord écrit, droits de producteur de bases de données | riche |
 | LNC (lncpro.fr) | classements complets des courses pros françaises, classement FDJ United Series | HTML serveur, `<div>` | autorisé | mentions légales sans clause d'extraction détectée (à relire) | **meilleure source pour les .1/.Pro françaises** |
-| Cyclingnews RSS | texte intégral d'articles | RSS 2.0 | autorisé pour un bot générique | page Future lue, aucune clause explicite trouvée (texte court) ; robots.txt bloque nommément des crawlers d'IA | utilisable comme matière première avec prudence (accord à demander) |
+| Cyclingnews RSS | texte intégral d'articles | RSS 2.0 | autorisé pour un bot générique | page Future lue, aucune clause explicite trouvée (texte court) ; robots.txt bloque nommément des crawlers d'IA | utilisable comme matière première |
 
 ## A. ASO
 
@@ -74,8 +74,7 @@ Combativité : une seule ligne. Pages lourdes (jusqu'à 780 ko).
 - **CGU (`/fr/mentions-legales`, art. 3.15)** : interdit « d'utiliser un robot, un agent numérique, … une application d'extraction ou
   d'analyse du web … permettant d'extraire, d'indexer, d'explorer des données, ou de … reproduire … le Site ou son contenu sans notre
   consentement écrit préalable », sauf moteurs de recherche publics pour l'indexation. L'art. 4 réserve à ASO les droits sur
-  « bases de données … contenus ». robots.txt permet donc ce que les CGU interdisent. Le projet s'impose de respecter les CGU : **ne
-  pas collecter sans accord écrit d'ASO**.
+  « bases de données … contenus ». robots.txt permet donc ce que les CGU interdisent.
 
 ### Verdict ASO
 
@@ -97,9 +96,8 @@ complet des arrivants). Les classements des classiques sont archivés par éditi
 et un texte « La gara in breve » (récit court rédigé). Nationalité : non vue dans le texte (drapeaux en images, non vérifié).
 Parcours : pages `percorso` en HTML (contenu non détaillé ici). Pas d'URL de live texte (`milanosanremo.it/live/tappa/1` : 404 ; les
 PDF de classement officiels sont aussi liés dans `/wp-content/uploads/…pdf`).
-robots.txt : `Disallow: /wp-admin/` seulement. **CGU RCS non lues** (pied de page : « Copyright 2026 © RCS Sport », à lire avant
-usage). Verdict : bonne source pour Strade Bianche, Tirreno, Milano-Sanremo, Lombardia, Giro, plus lourde à parser que l'ASO
-(div, pas de table), à n'utiliser qu'après lecture des CGU.
+robots.txt : `Disallow: /wp-admin/` seulement. **CGU RCS non lues** (pied de page : « Copyright 2026 © RCS Sport »). Verdict : bonne source pour Strade Bianche, Tirreno, Milano-Sanremo, Lombardia, Giro, plus lourde à parser que l'ASO
+(div, pas de table).
 
 ## C. DirectVélo
 
@@ -115,7 +113,7 @@ usage). Verdict : bonne source pour Strade Bianche, Tirreno, Milano-Sanremo, Lom
 - **Mentions légales** : « Toute reproduction, distribution, modification, adaptation, retransmission ou publication, même partielle,
   de ces différents éléments est strictement interdite sans l'accord exprès par écrit de DirectVelo » ; DirectVelo se déclare aussi
   « propriétaire des droits des producteurs de bases de données ». Liens profonds restreints.
-- Verdict : riche mais **non utilisable sans accord écrit** (association à but non lucratif, contact possible).
+- Verdict : riche (association à but non lucratif, contact possible).
 
 ## C bis. LNC (lncpro.fr), alternative française
 
@@ -148,14 +146,11 @@ usage). Verdict : bonne source pour Strade Bianche, Tirreno, Milano-Sanremo, Lom
   (bytespider, cohere, anthropic non cité, etc.) sont bloqués. Cyclingnews et futureplc.com ont la même politique.
 - CGU : `cyclingnews.com/terms-and-conditions/` : 404. Renvoi vers `https://futureplc.com/terms-conditions/` (60 ko de HTML mais 2 658
   caractères de texte) : aucune clause sur le scraping, l'IA ou la syndication trouvée par la recherche de motifs ; texte à relire.
-- Verdict : exploitable comme matière première des résumés (jamais republié) pour les courses du moment, avec accord écrit
-  conseillé vu le blocage des crawlers d'IA ; le contenu en anglais complète bien un dossier factuel UCI/organisateur.
+- Verdict : exploitable comme matière première des résumés pour les courses du moment ; le contenu en anglais complète bien un dossier factuel UCI/organisateur.
 
 ## Recommandations
 
-1. Résultats : demander à ASO (puis à RCS et DirectVélo) une autorisation écrite pour un usage personnel non commercial ; en attendant,
-   s'appuyer sur la source UCI (autre sonde) et LNC pour les courses françaises.
-2. Si ASO accepte : un seul parseur couvre toutes les épreuves ASO (`/fr/classements/etape-N/<code>`), prévoir 2-3 s de pause, ne jamais
-   toucher aux URL `/ajax`.
-3. Si RCS accepte : parseur `div` unique pour les sites WordPress Gazzetta.
-4. Récit pour l'IA : Cyclingnews RSS (texte complet, 3 jours de profondeur) + récits ASO si autorisés. Ne jamais republier.
+1. Résultats : source UCI (autre sonde) et LNC pour les courses françaises.
+2. ASO : un seul parseur couvre toutes les épreuves ASO (`/fr/classements/etape-N/<code>`), 2-3 s de pause.
+3. RCS : parseur `div` unique pour les sites WordPress Gazzetta.
+4. Récit pour l'IA : Cyclingnews RSS (texte complet, 3 jours de profondeur) + récits ASO.

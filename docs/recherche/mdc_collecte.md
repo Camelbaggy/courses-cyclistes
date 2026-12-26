@@ -122,7 +122,7 @@ Wikidata historique de la Mayenne remonte à 1975, MDC à 2005 pour « Boucles d
 ## 7. À reporter dans CLAUDE.md
 
 > **Mémoire du Cyclisme** (`mdc.py`, `docs/recherche/mdc_collecte.md`) : accord des administrateurs (Dominique Magnier et « Pierrot ») obtenu par le propriétaire le 18/11/2026 pour lire
-> `memoireducyclisme.fr` (aussi `memoire-du-cyclisme.org`) par programme et afficher ses classements, crédit « Mémoire du Cyclisme ». Pas de robots.txt ; politesse quand même : User-Agent
+> `memoireducyclisme.fr` (aussi `memoire-du-cyclisme.org`) par programme et afficher ses classements, crédit « Mémoire du Cyclisme ». Pas de robots.txt ; réglages : User-Agent
 > « courses-cyclistes (accord Mémoire du Cyclisme) », >= 3 s entre requêtes (`PAUSE_S` 3,2), aucune page demandée deux fois, abandon de l'hôte sur 403 / 429. Découverte accueil -> index
 > (`ligne`, `etapes`, `amateurs`, `disparues` ; `criteriums` et `championnats` : pages de détail en 404, `eta_tdf` hors périmètre) -> page de course (palmarès de toutes les éditions, podium) ->
 > page de classement de l'édition quand l'année est un lien (liens jamais devinés : le dossier varie). Ni date de naissance ni identifiant de coureur : seulement le nom (`affiche`) ;

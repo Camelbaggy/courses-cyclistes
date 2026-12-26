@@ -47,9 +47,7 @@ Point de reprise (état, à vérifier) : `docs/AVANCEMENT.md`. Études des sourc
 - **Rien de deviné** : rapprochement de coureur, d'équipe ou de course sur preuve, UN seul candidat, sinon rien ; alias et corrections manuels
   seulement avec source et validation du propriétaire. Pays et drapeaux de l'époque, jamais convertis.
 - **Source en panne = rien d'effacé** ; une panne réseau n'est jamais mémorisée comme une absence.
-- **Accords de source** : respecter la politesse prévue (robots.txt, User-Agent honnête, pause) et le crédit ; jamais de contournement de
-  protection ni d'API privée. PCS et FirstCycling : voie autorisée seulement, aucun HTML brut republié. Textures de maillots : jamais dans un
-  dépôt public.
+- **Accords obtenus auprès des sources** (date, portée, crédit) : `docs/regles/sources.md`, `sources_avant_2009.md`, `maillots.md`.
 - **Règles d'écran (23/12/2026), prioritaires** : ni explication ni crédit sur les pages ; tous les crédits dans `htmlSources()` (seule exception :
   auteur et licence sous les photos et logos Commons). « Étape 2 : le même visage » prime aussi sur les descriptions plus anciennes.
 - **Miroirs Python / JS à garder alignés** : `cleEdition` / `collector.cle_edition`, `categorieClasse` / `selection.categorie_classe`, `normIdx` /

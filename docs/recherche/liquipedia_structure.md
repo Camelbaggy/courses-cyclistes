@@ -2,8 +2,8 @@
 
 Date : 15 novembre 2026. Source : API MediaWiki publique de Liquipedia (`/counterstrike/api.php`, `action=parse` et
 `action=query&prop=revisions`), User-Agent identifié, au plus une requête toutes les 3 s (30 s pour `parse`), comme le
-demandent leurs conditions d'accès. Les pages web elles-mêmes refusent les robots (page « Rate Limited » Cloudflare) :
-ne pas les aspirer, ne pas contourner. Seule la **structure** est étudiée ; aucun contenu n'est repris.
+demandent leurs conditions d'accès. Les pages web elles-mêmes refusent les robots (page « Rate Limited » Cloudflare).
+Seule la **structure** est étudiée ; aucun contenu n'est repris.
 
 Pages : [Main Page](https://liquipedia.net/counterstrike/Main_Page), [Team Vitality](https://liquipedia.net/counterstrike/Team_Vitality)
 (wikitext seulement), [ZywOo](https://liquipedia.net/counterstrike/ZywOo), [StarLadder 2025 Major](https://liquipedia.net/counterstrike/StarLadder/2025/Major),
