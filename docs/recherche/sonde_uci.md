@@ -9,7 +9,7 @@ Code : `tools/sondes/sonde_uci.py` (base du futur collecteur). 12 exécutions, q
 
 - Résultats : les endpoints « iframe » de DataRide sont publics, sans login, sans cookie, sans challenge Cloudflare. Ils renvoient du JSON structuré (classement, temps ou écarts, nationalité, équipe, date de naissance, dossard, points UCI, code d'abandon). Couverture constatée de la classe 2.UWT aux championnats nationaux (CN). L'UCI peut être la **source principale des résultats**.
 - Calendrier : la liste `Competitions` donne classe UCI, dates, pays et identifiant, mais elle ne contient **que les courses déjà courues ou en cours**. La saison 2027 (identifiant 477) ne listait au 8 novembre que 6 courses, toutes déjà commencées, aucune UWT ou Pro ; aucune course à venir dans aucune saison. Cette liste est la vue « Résultats » de DataRide. Le calendrier prévisionnel est ailleurs (`www.uci.org/road/calendar` et `/calendar/road/{id}`, rendus par un CMS, **non explorés**). Il reste à valider.
-- Réserve juridique : `robots.txt` n'interdit rien, mais les conditions d'utilisation de DataRide n'ont pas été lues. À faire avant tout usage régulier.
+- `robots.txt` n'interdit rien ; les conditions d'utilisation de DataRide n'ont pas été lues.
 
 ## Conformité robots.txt et usage
 

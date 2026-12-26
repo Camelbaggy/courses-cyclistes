@@ -88,8 +88,7 @@ sections fixes par type ; liens partout (coureur, équipe, course, pays) ; navig
   strict (nom + date de naissance, ou identifiant UCI si Wikidata le porte).
 - **Wikipédia FR** (CC BY-SA) : extrait d'introduction des articles coureur / équipe / course, crédité et lié.
 - **Wikimedia Commons** : photos sous licence libre, avec auteur et licence affichés.
-- Exclus : ProCyclingStats, FirstCycling (conditions d'utilisation), pages web de Liquipedia (refus des robots ; seule
-  la structure a été étudiée via l'API).
+- Non utilisés : ProCyclingStats, FirstCycling, pages web de Liquipedia (seule la structure a été étudiée via l'API).
 
 ## 6. Interface
 

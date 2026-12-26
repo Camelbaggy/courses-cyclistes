@@ -2,9 +2,8 @@
 # -*- coding: utf-8 -*-
 """Essai réseau : FirstCycling est-il joignable depuis GitHub Actions par de simples requêtes HTTP ?
 
-Accord des administrateurs de FirstCycling obtenu par le propriétaire du projet (18/11/2026). La règle « aucun
-contournement anti-robot » reste valable : cet essai ne fait que des requêtes ordinaires (User-Agent honnête, pas de
-faux navigateur, pas de jeton) et constate la réponse (code, protection Cloudflare, titre de la page). 3 s entre requêtes."""
+Accord des administrateurs de FirstCycling obtenu par le propriétaire du projet (18/11/2026). Cet essai
+ne fait que des requêtes ordinaires (User-Agent du projet, pas de faux navigateur, pas de jeton) et constate la réponse (code, protection Cloudflare, titre de la page). 3 s entre requêtes."""
 import re
 import time
 import urllib.error

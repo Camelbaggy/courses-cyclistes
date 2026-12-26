@@ -7,7 +7,7 @@ toutes en HTTP 200. Les mesures de concordance sont reproductibles hors réseau 
 dans `courses-cyclistes-archives` (`sources/museo/courses.json`, `sources/mdc/courses.json`, `sources/cqranking/calendrier/`,
 `entites/historique/`) ; la sélection Museo est celle de `python museo.py --preparer-selection` (hors réseau).
 
-## Accord et politesse
+## Accord et réglages
 
 - Accord du site obtenu par le propriétaire le **19/11/2026** : lecture par programme ET affichage des données, crédit « CyclingRanking »
   (auteur du site : Stephan van Uijtregt, page `/sources`). Le site se présente comme un **classement personnel** (« Ranking of the best pro
@@ -15,9 +15,9 @@ dans `courses-cyclistes-archives` (`sources/museo/courses.json`, `sources/mdc/co
   Ciclismo, CQ Ranking, ProCyclingStats, De Wielersite**, archives de presse. C'est donc une **compilation** : elle ne remplace pas nos sources,
   elle les recoupe et ajoute un jugement de niveau des courses (étoiles) et des équipes par résultat.
 - `robots.txt` (19/11/2026) : bloc `User-agent: *` = `Crawl-Delay: 20`, `Disallow: /cyclist`, `/riders/search`, `/teams/search`, `/races/search`,
-  `/*?highlight=*`, `/*&highlight=*`. Les blocs nommés (meta-externalagent, AhrefsBot, Googlebot à 5 s…) ne nous concernent pas. **Le
-  Crawl-Delay de 20 s reste déclaré malgré l'accord : on le respecte** (`PAUSE_S` = 21). Aucun chemin interdit n'est utile : `/rider/<id>/…`
-  (singulier) n'est PAS `/cyclist…` ; ne jamais suivre les liens `?highlight=` (présents dans les listes), ni les `…/search`.
+  `/*?highlight=*`, `/*&highlight=*`. Les blocs nommés (meta-externalagent, AhrefsBot, Googlebot à 5 s…) ne nous concernent pas. Le
+  Crawl-Delay de 20 s reste déclaré malgré l'accord ; `PAUSE_S` = 21. Aucun chemin interdit n'est utile : `/rider/<id>/…`
+  (singulier) n'est PAS `/cyclist…`.
 - User-Agent `courses-cyclistes (accord CyclingRanking)` ; pas de challenge anti-robot rencontré (site ASP.NET MVC, pages rendues côté serveur,
   aucun JavaScript nécessaire, pas de jeton) ; 3 essais par page, abandon de l'hôte sur 403 / 429 / challenge (`netutil`) ; une page de 1,7 Mo
   (`/races`) a répondu en une requête.
@@ -204,7 +204,7 @@ Centré **d'abord sur les calendriers annuels** (P0 + P1), les phases suivantes 
   - option `--editions` : `editions/<année>/<slug>.json` (classement `[rang, coureur id, nom, nat, équipe id, équipe, brut, ecart_s]`, étapes en `stages/`), `--equipes` : `equipes/<année>/<id>.json` (effectif avec naissances), `cache/` en gzip.
 - Découverte : `/` -> liens `/races` et `/races/<année>` ; la liste des années est lue dans la page (« Season calendar for year 1869 1870 … ») ; slugs et
   identifiants lus dans les liens, jamais calculés ; pagination `?page=N` seulement là où la page l'annonce.
-- Politesse : `PAUSE_S = 21`, UA `courses-cyclistes (accord CyclingRanking)`, délai de lecture 60 s, jamais de lien `?highlight=` ni `…/search`, abandon propre
+- Réglages : `PAUSE_S = 21`, UA `courses-cyclistes (accord CyclingRanking)`, délai de lecture 60 s, jamais de lien `?highlight=` ni `…/search`, abandon propre
   après 8 échecs de suite, 403 / 429 / challenge : abandon de l'hôte (`netutil`). Budget par défaut 50 min (timeout 60) -> **P1 tient en un passage**.
 - Analyse : tableaux `<table class="table">` avec `<tr><td>` ; date `jj/mm` ou `jj/mm - jj/mm` + année de la page (courses à cheval sur deux années :
   non observées, à contrôler) ; code de catégorie = `<abbr title=…>` ou `<span>` dans la cellule du nom ; étoiles = `cr-race-category-small-N` (0 : classe sans

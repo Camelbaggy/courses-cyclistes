@@ -12,14 +12,14 @@ lues, pause de 1,2 s par hôte, aucun contournement.
    les libellés, la liste des pays, un carrousel « Latest » (la seule entrée : les Mondiaux 2025 de Kigali) et un carrousel
    « Upcoming » **vide**. La liste des courses est chargée ensuite par le JavaScript de la page avec un **jeton Bearer embarqué dans
    `data-props.bearerToken`** : c'est un secret de l'application, pas une API publique documentée. Il n'a pas été utilisé (ni son
-   contenu recopié) : s'en servir reviendrait à imiter l'application hors des conditions d'utilisation (voir ci-dessous).
+   contenu recopié).
    Les paramètres d'URL (`?discipline=ROA&raceCategory=ME&raceClass=1.1,2.1,1.UWT,1.Pro,2.Pro,2.UWT`) filtrent côté client : la page
    serveur renvoyée est identique (≈ 75 Ko). Les boutons « Download selection / season » du calendrier sont eux aussi dynamiques
    (aucun lien de fichier dans le HTML).
 3. Aucun autre point d'entrée (flux ICS, CSV, JSON public, sitemap de courses) n'a été trouvé dans les pages et le script
    `main.js` (166 Ko, uniquement React et utilitaires).
 
-**Pistes sans contournement pour le futur** : demander à l'UCI un accès officiel (API / export de calendrier) ; ou alimenter le
+**Pistes pour le futur** : demander à l'UCI un accès officiel (API / export de calendrier) ; ou alimenter le
 calendrier à venir depuis les sites des organisateurs déjà autorisés (ASO, accord obtenu) et le calendrier maintenu à la main
 dans `docs/recherche/calendrier_courses.json` (hors périmètre de ce module). `list_upcoming` pourra alors être branchée sans
 changer son contrat.
@@ -40,8 +40,5 @@ Résumé fidèle des sections utiles (le texte est rendu par un composant `Conte
   portent **aucune** mention légale, aucun lien « terms » ni « disclaimer » (pages `Results`, racine DataRide, `dataride.uci.ch/iframe`
   lues : 8 à 42 caractères de texte). `robots.txt` : rien d'interdit (voir `sonde_uci.md`).
 
-**Lecture prudente pour le projet** : les résultats viennent d'endpoints iframe publics sans CGU propres ni restriction technique ;
-la réutilisation du *site* www.uci.org (calendrier) est en revanche couverte par une clause d'interdiction générale. D'où : résultats
-DataRide oui (usage non commercial, faible charge, attribution « Source : UCI DataRide » recommandée dans l'interface), calendrier
-uci.org non, tant qu'une autorisation écrite n'a pas été obtenue. Ce n'est pas un avis juridique ; une demande à l'UCI
-(`dataride`/`media`) lèverait le doute pour les deux usages.
+**Synthèse** : les résultats viennent d'endpoints iframe publics sans CGU propres ni restriction technique ;
+la réutilisation du *site* www.uci.org (calendrier) est en revanche couverte par une clause d'interdiction générale.

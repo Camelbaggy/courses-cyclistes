@@ -20,16 +20,16 @@ sont calculées de façon déterministe. Un champ absent reste `null` / vide.
 | UCI DataRide (`dataride.uci.org/iframe/...`, JSON public) | **colonne vertébrale** : liste des courses de la saison avec classe UCI, étapes, tous les classements, abandons | `uci.py` |
 | uci.org calendrier (à confirmer) | courses **à venir** (onglet Calendrier) | `uci.py` |
 | ASO (letour.fr, paris-nice.fr, paris-roubaix.fr, …) — **accord obtenu par le propriétaire du projet** | enrichissement des courses ASO : bonifications, pénalités, classement par équipes, distance / type / D+ / cols / secteurs pavés, articles de récit (entrée IA) | `aso.py` |
-| DirectVélo — **accord obtenu** (Crawl-delay 10 s à respecter) | articles de récit des courses françaises (entrée IA), repli de classement pour une course française absente d'UCI | `directvelo.py` |
+| DirectVélo — **accord obtenu** (Crawl-delay 10 s) | articles de récit des courses françaises (entrée IA), repli de classement pour une course française absente d'UCI | `directvelo.py` |
 | LNC (lncpro.fr/resultats/<slug>) | classement général FDJ United Series (ex-Coupe de France), liste des manches | `lnc.py` |
-| Cyclingnews RSS (`cyclingnews.com/feeds.xml`, texte intégral) | entrée IA uniquement, **jamais republié** | `cyclingnews.py` |
+| Cyclingnews RSS (`cyclingnews.com/feeds.xml`, texte intégral) | entrée IA | `cyclingnews.py` |
 | Open-Meteo | (v2, hors périmètre v1) | — |
 
-Exclues : ProCyclingStats, FirstCycling (CGU/robots.txt), L'Équipe (403), ESPN (pas de cyclisme).
-RCS (Giro, Sanremo…) : CGU non lues → seulement via UCI en v1.
+Non lues : ProCyclingStats, FirstCycling, L'Équipe (403), ESPN (pas de cyclisme).
+RCS (Giro, Sanremo…) : via UCI en v1.
 
-Politesse réseau (toutes sources) : User-Agent honnête `courses-cyclistes/1.0 (+https://github.com/Camelbaggy/courses-cyclistes)`,
-pause minimale par hôte (1,2 s ; 10,5 s pour DirectVélo), respect de robots.txt ;
+Comportement réseau de `netutil` (toutes sources) : User-Agent `courses-cyclistes/1.0 (+https://github.com/Camelbaggy/courses-cyclistes)`,
+pause minimale par hôte (1,2 s ; 10,5 s pour DirectVélo) ;
 un challenge / 403 / 429 → abandon de la source pour ce passage, log `[WARN]`, champ vide.
 
 ## 3. Sélection des courses (`selection.py`)

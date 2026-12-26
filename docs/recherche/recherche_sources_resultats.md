@@ -21,24 +21,23 @@ Aucun endpoint ci-dessous n'a été appelé réellement.
   RiderResults, Stage, Team. Utile comme référence de la structure des pages (la lecture du code montre un parseur
   HTML fragile : 4 issues ouvertes, toutes sur des désalignements de tableaux d'étape #79 à #82).
 - Anti-robot : le paquet détecte « Just a moment » / HTTP 403 (Cloudflare) et recommande `cloudscraper`
-  (imitation de navigateur) : c'est précisément le contournement interdit ici. Un scraper Apify indique que PCS
+  (imitation de navigateur). Un scraper Apify indique que PCS
   bloque les IP de datacenter (GitHub Actions en est une) : vraisemblable, NON VÉRIFIÉ depuis Actions.
 - robots.txt (via extrait de recherche) : règle générale « allow » avec content-signal Cloudflare
   `search=yes, ai-train=no`, mais blocage total de nombreux bots nommés, dont ClaudeBot, anthropic-ai,
   Claude-User, Claude-Web.
 - CGU (« General terms and conditions », datées du 20 juin 2014) : l'item (f) interdit l'usage du site avec
   des outils de script automatisés ; interdit aussi de surcharger le site ou de le mettre en miroir.
-- Verdict : EXCLU comme source automatique. CGU contraires + Cloudflare + IP datacenter. Ne pas l'utiliser en
-  production, même poliment. (Consultation manuelle humaine pour recoupement : sans problème.)
+- Constat : CGU contraires + Cloudflare + IP datacenter.
 
 ## 2. FirstCycling
 
 - Pas d'API officielle trouvée. Le paquet communautaire `baronet2/FirstCyclingAPI` (« unofficial Python API
   wrapper », dernier push ~2023) et le serveur MCP `r-huijts/firstcycling-mcp` scrapent le HTML (BeautifulSoup/lxml)
   : résultats de course, startlist, profils d'étape, palmarès, recherche coureur/course.
-- CGU et robots.txt : NON LUS (hôte inaccessible ici), aucun texte trouvé via recherche. À lire avant tout usage.
+- CGU et robots.txt : NON LUS (hôte inaccessible ici), aucun texte trouvé via recherche.
 - Cloudflare : aucune mention trouvée ; NON VÉRIFIÉ.
-- Verdict : source de repli potentielle uniquement si robots.txt/CGU l'autorisent et si une sonde depuis Actions
+- Verdict : source de repli potentielle si une sonde depuis Actions
   retourne 200 sans challenge. Le site couvre bien .1/.2 et la Coupe de France.
 
 ## 3. UCI (uci.org, DataRide)
@@ -47,11 +46,11 @@ Aucun endpoint ci-dessous n'a été appelé réellement.
   adossé à une API interne « BWS » (identifiant UCI de coureur = entier long, document Swagger mentionné en 2022
   par une note de réunion W3C OpenTrack, information de seconde main).
 - Aucune documentation d'API publique trouvée ; aucun endpoint public confirmé ; aucun dépôt GitHub qui l'utilise
-  retrouvé. Utiliser des appels internes non documentés = risque CGU et fragilité.
+  retrouvé. Appels internes non documentés : fragilité.
 - Intérêt : calendrier officiel avec classes (2.UWT, 1.Pro, 2.1...), classements UCI (hebdomadaires, mardi),
   équipes et licences. Pas de résultats d'étape détaillés garantis.
 - Verdict : source de RÉFÉRENCE pour le calendrier/classes si un export public existe ; sinon demande formelle
-  à l'UCI. NON VÉRIFIÉ : tester dataride.uci.org depuis Actions (§7) et lire ses CGU et robots.txt.
+  à l'UCI. NON VÉRIFIÉ : tester dataride.uci.org depuis Actions (§7).
 
 ## 4. Organisateurs et sites officiels
 
@@ -90,18 +89,17 @@ Aucun endpoint ci-dessous n'a été appelé réellement.
   API trouvés. DirectVélo : aucune page trouvée dans la recherche, NON ÉVALUÉ.
 - Commercial : Sportradar (developer.sportradar.com, cyclisme), Enetpulse (JSON, Tour de France ; live selon
   l'événement). Payant, hors périmètre gratuit, à citer comme dernier recours.
-- Agrégateurs Apify (PCS, Giro, Vuelta, letour.fr) : payants, ils contournent le blocage par proxy résidentiel :
-  à ne pas utiliser (même problème éthique).
+- Agrégateurs Apify (PCS, Giro, Vuelta, letour.fr) : payants, ils passent par proxy résidentiel.
 
 ## 6. Recommandation
 
-Constat honnête : il n'existe PAS de source unique, gratuite, structurée (JSON), officielle et autorisée pour tout le
-périmètre. PCS couvre tout mais est exclu (CGU + Cloudflare).
+Constat : il n'existe PAS de source unique, gratuite, structurée (JSON), officielle et autorisée pour tout le
+périmètre. PCS couvre tout (CGU contraires + Cloudflare).
 
 1. Source principale proposée : pages officielles des organisateurs, course par course (letour.fr pour le TdF et
-   sites équivalents pour les autres), UNIQUEMENT après lecture de robots.txt/CGU et sonde réussie. Couvre
+   sites équivalents pour les autres), après sonde réussie. Couvre
    étape/général/annexes sur les grandes courses.
-2. Secondaires : FirstCycling (si CGU/robots OK, couvre .1/.2 et startlists) ; UCI DataRide pour calendrier/classes
+2. Secondaires : FirstCycling (couvre .1/.2 et startlists) ; UCI DataRide pour calendrier/classes
    et classement UCI (si accès public) ; Wikidata en repli pour vainqueurs et podiums.
 3. N'existe nulle part en libre : temps aux pointages intermédiaires, sprints intermédiaires structurés, flux live
    JSON (Tissot/Swiss Timing), API officielle UCI documentée, données de la Coupe de France hors pages HTML.
@@ -111,12 +109,12 @@ périmètre. PCS couvre tout mais est exclu (CGU + Cloudflare).
 
 ## 7. Sondes à lancer depuis GitHub Actions
 
-Workflow temporaire sur branche `ccr-*`, un `urllib.request` avec User-Agent honnête (nom du projet + contact), 1 requête
+Workflow temporaire sur branche `ccr-*`, un `urllib.request` avec User-Agent (nom du projet + contact), 1 requête
 par URL, afficher code HTTP, 500 premiers caractères, présence de « Just a moment » / « cf-chl » / `cf-ray` /
-`server: cloudflare`. Lire d'abord les robots.txt, ne rien interroger si un chemin y est interdit.
+`server: cloudflare`.
 
-robots.txt et CGU (priorité absolue) :
-- https://www.procyclingstats.com/robots.txt (confirmer le blocage, ne pas aller plus loin)
+robots.txt et CGU :
+- https://www.procyclingstats.com/robots.txt
 - https://firstcycling.com/robots.txt et la page de CGU liée dans le pied de page
 - https://www.letour.fr/robots.txt ; https://www.uci.org/robots.txt ; https://dataride.uci.org/robots.txt
 - https://www.giroditalia.it/robots.txt ; https://www.lavuelta.es/robots.txt ; https://www.paris-roubaix.fr/robots.txt
@@ -127,7 +125,7 @@ Pages de résultats (HTML, à regarder aussi pour les appels XHR internes) :
   https://www.letour.fr/en/ajax/ranking/1/itg/ (hypothèse de forme : /ajax/ranking/{n° étape}/{type}/ ; à ajuster)
 - https://firstcycling.com/race.php?r=17&y=2026 (exemple de format ; identifiants à vérifier) et
   https://firstcycling.com/race.php?r=17&y=2026&k=startlist
-- https://dataride.uci.org/ ; https://www.uci.org/road/rankings (hors sonde si CGU l'interdit)
+- https://dataride.uci.org/ ; https://www.uci.org/road/rankings
 - https://www.giroditalia.it/en/classifiche/ ; https://www.lavuelta.es/es/clasificaciones
 
 Repli et API ouvertes :
@@ -136,11 +134,10 @@ Repli et API ouvertes :
   (Q1318941 = course par étapes, repéré dans les résultats de recherche)
 - https://fr.wikipedia.org/api/rest_v1/page/summary/Tour_de_France_2026
 - https://site.api.espn.com/apis/site/v2/sports/cycling/scoreboard (sonde de découverte, probabilité faible)
-- Contrôle de joignabilité PCS pour documentation seulement : GET https://www.procyclingstats.com/ (une seule
-  requête, noter code 403/challenge ; ne pas insister)
+- Contrôle de joignabilité PCS pour documentation seulement : GET https://www.procyclingstats.com/ (noter le code
+  403 / challenge)
 
-Critères de décision : HTTP 200 + contenu exploitable + pas de challenge + robots.txt permissif + CGU lue et
-compatible. Au moindre challenge Cloudflare : abandon de la source, pas de contournement.
+Critères de décision : HTTP 200 + contenu exploitable + pas de challenge.
 
 ## Sources consultées
 - https://github.com/themm1/procyclingstats (README, scraper.py, issues)

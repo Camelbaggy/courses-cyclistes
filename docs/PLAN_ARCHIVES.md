@@ -27,7 +27,7 @@ Ordre proposé (du plus récent au plus ancien, car les données sont plus compl
 (2005-2008 : seulement les championnats du monde) ; T3 et T4 (réduite à 2009-2010) sont engageables, en dernier.
 Limites constatées avant 2016 : pas de dossards (2009-2013), pas de championnats nationaux (`CN`), abandons du
 général final des grands tours sans code (rang vide, aucune valeur), classement « WorldTour Ranking - Ends 2018 »
-(~250 lignes) au lieu du World Ranking. Conditions d'utilisation de DataRide : aucune trouvée (à trancher).
+(~250 lignes) au lieu du World Ranking. Conditions d'utilisation de DataRide : aucune trouvée.
 
 ## 2. Étape 0 : sonde de profondeur (préalable, ~1 h)
 
@@ -38,8 +38,7 @@ Essai `[essai:archives]` depuis GitHub Actions, sans rien collecter en masse :
    et lecture complète de 3 courses témoins (un grand tour, une classique, une course française .1) : classements
    présents (étape, général, points, montagne, jeunes), abandons, dates de naissance, points UCI.
 3. Moments disponibles du classement UCI (`GetRankingMoments`) par saison.
-4. Lecture des conditions d'utilisation de DataRide avant une collecte de ce volume ; rythme volontairement lent
-   (pause ≥ 2 s entre requêtes pour les archives).
+4. Rythme : pause ≥ 2 s entre requêtes pour les archives.
 
 Livrable : `docs/recherche/archives_dataride.md` (couverture réelle par époque) et décision sur T3/T4.
 
