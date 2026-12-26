@@ -811,10 +811,10 @@ def _coureur_jour(ref: Optional[Dict], equipe: bool = True) -> Optional[Dict]:
 
 
 def _francais_jour(bf: Optional[Dict]) -> Optional[Dict]:
-    ref = _coureur_jour((bf or {}).get("rider"), equipe=False)
+    ref = _coureur_jour((bf or {}).get("rider"))
     if not ref:
         return None
-    return _plein({"id": ref.get("id"), "n": ref["n"], "rg": bf.get("rank"), "equipe": ref.get("equipe")})
+    return _plein({"id": ref.get("id"), "n": ref["n"], "eq": ref.get("eq"), "rg": bf.get("rank"), "equipe": ref.get("equipe")})
 
 
 def _jours_entre(debut: Optional[str], fin: Optional[str]) -> List[str]:
@@ -2490,7 +2490,7 @@ def _tests_jours() -> None:
     j26 = construire_jours(2026, [tour, un, tour], avenir, dt.date(2026, 12, 30))
     assert [e["r"] for e in j26["jours"]["2026-12-30"]] == ["uci-2", "uci-1"] and list(j26["jours"]) == ["2026-12-30", "2026-12-31"], j26
     e = j26["jours"]["2026-12-30"][1]
-    assert e["s"] == "1" and e["v"] == {"id": "b", "n": "Jan B", "f": "be", "eq": "Eq2"} and e["fr"] == {"id": "a", "n": "Jean A", "rg": 2}
+    assert e["s"] == "1" and e["v"] == {"id": "b", "n": "Jan B", "f": "be", "eq": "Eq2"} and e["fr"] == {"id": "a", "n": "Jean A", "eq": "Eq", "rg": 2}
     assert e["lg"] == {"id": "b", "n": "Jan B", "f": "be"} and e["de"] == "P" and "km" not in e
     assert j26["jours"]["2026-12-31"] == [{"r": "uci-1", "s": "2", "l": "Étape 2", "t": "road", "st": "annule"}]
     assert "s" not in j26["jours"]["2026-12-30"][0] and j26["courses"]["uci-1"]["e"] == 1

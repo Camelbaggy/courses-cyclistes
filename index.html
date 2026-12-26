@@ -1010,6 +1010,8 @@ details.jc > summary::before { content: none !important; }
 .jl-l { flex: none; width: 92px; color: var(--tx3); font-size: .8rem; }
 .jl-v { flex: 1; min-width: 0; }
 .jl-v small { display: inline-block; color: var(--tx3); font-size: .8rem; }
+.jl-v small.eq-l { display: flex; margin-top: 2px; }
+.jl .mjs { height: 24px; }
 .jl-t { padding: var(--sp2) var(--sp3) 0; color: var(--tx3); font-size: .85rem; }
 .jl-t:last-child { padding-bottom: var(--sp3); }
 .jc-voir { display: flex; align-items: center; justify-content: center; min-height: 44px; border-top: 1px solid var(--line); font-weight: 700; color: var(--accent); text-decoration: none; }
@@ -1292,7 +1294,7 @@ function ligneCoureur(ref, label, extra, y) {
   if (!ref) return "";
   return `<div class="winner-line"><span class="pill-label">${esc(label)}</span>${drapeauDe(ref)}
     <div class="who"><div class="nm">${nomDe(ref, y)}</div>
-    <div class="small muted">${esc(nomAffiche(ref.team || ""))}${extra ? " · " + esc(extra) : ""}</div></div></div>`;
+    <div class="small muted eq-l">${slotMaillot(ref.team, y)}<span>${esc([ref.team ? nomAffiche(ref.team) : "", extra].filter(Boolean).join(" · "))}</span></div></div></div>`;
 }
 function messageErreur(msg, action) {
   return `<div class="errbox"><div>${esc(msg)}</div>${action ? `<button data-action="${esc(action)}">Réessayer</button>` : ""}</div>`;
@@ -2187,7 +2189,7 @@ function statutCourt(s) { return STATUT_COURT[s] || s; }
 /** Logo d'une équipe dans la liste des participants : logo Wikidata de sa lignée (lignees_index.json), seulement si la saison est couverte par le nom
  *  actuel de la lignée (`logo_depuis`) ; sinon pastille avec les initiales. Les deux index sont chargés à la demande (la liste est redessinée ensuite). */
 function redessinerParticipants() {
-  if (state.route && ["accueil", "coureur", "equipes"].includes(state.route.nom)) majMaillotsAccueil();
+  majMaillotsAccueil();   // ne fait rien hors des pages à maillots
   if (state.course && state.route && state.route.nom === "course") renderFiche();
 }
 /** Index des maillots (maillots/index.json) : { equipes: {CODE: {nom, slug}}, parSlug: {slug: CODE} } ; absent ou illisible : null (aucun maillot). */
@@ -2229,8 +2231,8 @@ function maillotNation(iso3) {
 const PCM_IMAGE = "https://pcmmod.com/img/backup_graph_element/{id}.png";
 function redessinerPcm() {
   const n = state.route && state.route.nom;
-  if (n === "accueil" || n === "courses" || n === "coureur" || n === "equipes") majMaillotsAccueil();
-  else if (n === "equipe") renderEquipe();
+  majMaillotsAccueil();   // ne fait rien hors des pages à maillots
+  if (n === "equipe") renderEquipe();
   else if (n === "epreuve") renderEpreuve();
   else if (n === "course" && state.course) renderFiche();
 }
@@ -4400,19 +4402,21 @@ async function chargerJours(an) {
 const joursFermes = new Set();
 const TYPE_ETAPE = { itt: "CLM", ttt: "CLE" };
 function htmlJourCourse(e, m) {
+  const saisonJ = Number(jourAffiche().slice(0, 4));   // année civile = saison des maillots
   const id = e.r, av = !!m.av, href = av ? "" : hrefCourse(id, e.s || "");
   const lieux = e.de && e.vers ? `${e.de} → ${e.vers}` : e.de || e.vers, avec = e.st === "prevu" && !!lieux;   // à venir : « départ → arrivée · km · type »
   const sous = [e.l, avec ? "" : TYPE_ETAPE[e.t]].filter(Boolean).join(" · ");
   const trajet = [lieux, e.km ? `${String(e.km).replace(".", ",")} km` : "", avec ? TYPE_ETAPE[e.t] : ""].filter(Boolean).join(" · ");
   const fiche = av ? (state.parcoursAv || new Map()).get(id) : "";
   const nomJ = x => `${x.f ? flag(x.f, "") : ""} ${x.equipe ? esc(nomAffiche(x.n)) : plink(x.id, x.n)}`;
+  const equipeJ = (x, plus) => (x.eq ? `<small class="eq-l">${slotMaillot(x.eq, saisonJ)}<span>${esc([nomAffiche(x.eq), plus].filter(Boolean).join(" · "))}</span></small>` : "");
   const ligne = (lab, html) => `<div class="jl"><span class="jl-l">${lab}</span><span class="jl-v">${html}</span></div>`;
   const v = e.v, fr = e.fr, lg = e.lg;
   const corps = [
     trajet ? `<div class="jl-t">${esc(trajet)}</div>` : "",
     e.st === "annule" ? '<div class="jl-t">Annulée</div>' : e.st === "prevu" && !trajet ? '<div class="jl-t">À venir</div>' : "",
-    v ? ligne("Vainqueur", `${nomJ(v)}${v.eq ? ` <small>${esc(v.eq)}</small>` : ""}`) : "",
-    fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
+    v ? ligne("Vainqueur", `${nomJ(v)}${equipeJ(v)}`) : "",
+    fr && !(v && v.id && v.id === fr.id) ? ligne("Meilleur FR", `${flag("fr", "France")} ${fr.equipe ? esc(fr.n) : plink(fr.id, fr.n)}${fr.eq ? equipeJ(fr, fr.rg != null ? rang(fr.rg) : "") : fr.rg != null ? ` <small>${esc(rang(fr.rg))}</small>` : ""}`) : "",
     lg ? ligne("Leader", nomJ(lg)) : "",
     href ? `<a class="jc-voir" href="${esc(href)}" data-open="${esc(id)}" data-stage="${esc(e.s || "")}">Voir la course ›</a>` : fiche ? `<a class="jc-voir" href="${esc(fiche)}">${fiche.startsWith("#avenir/") ? "Voir le parcours" : "Voir la course"} ›</a>` : "",
   ].join("");
