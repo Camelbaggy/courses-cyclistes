@@ -1,6 +1,7 @@
 # Avancement du projet (point de reprise)
 
-Dernière mise à jour : 23 décembre 2026. À lire avec `CLAUDE.md` (règles, architecture), `docs/PLAN_ENCYCLOPEDIE.md`
+Dernière mise à jour : 26 décembre 2026 (`CLAUDE.md` découpé : détail déplacé mot pour mot dans `docs/regles/`, toute nouvelle règle y va).
+À lire avec `CLAUDE.md` (essentiel et sommaire), `docs/regles/` (détail), `docs/PLAN_ENCYCLOPEDIE.md`
 (plan et étapes), `docs/PLAN_ARCHIVES.md`, `docs/SPEC.md` (schémas), `docs/recherche/` (sondes et décisions) et `AUDIT_ANTIGRAVITY.md`.
 
 ## POINT DE REPRISE DU 23/12/2026 : intégration du cyclisme dans l'application OmniScore (à lire en premier)
