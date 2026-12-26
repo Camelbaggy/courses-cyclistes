@@ -351,6 +351,15 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.click('#main_PREMIER details.resume summary');
     ok('accueil : clic sur « Résumé » ouvre sans naviguer', (await page.$eval('#main_PREMIER details.resume', d => d.open)) && (await hash()) === h0, await hash());
     await page.click('#main_PREMIER details.resume summary');
+    // dernier maillot connu : nom mineur repris, changement d'identité complet et équipe réserve jamais confondus
+    const dm = await page.evaluate(() => {
+      const T = [["Alpha - Beta", "ALB", "alpha-beta", { 2024: 1, 2025: 2 }], ["Alpha - Beta Development", "ALD", "alpha-beta-development", { 2026: 3 }],
+        ["Gamma", "GAM", "gamma", { 2026: 4 }], ["Gamma", "GA2", "gamma", { 2026: 5 }], ["Plus - Delta", "PLD", "plus-delta", { 2026: 6 }]];
+      const f = (...a) => (dernierMaillot(T, ...a) || {}).m || 0;
+      return [f("Alpha - Beta", 2027, []), f("Alpha - Omega", 2027, ["ALB"]), f("Omega Team", 2027, ["ALB"]), f("Alpha Beta Pro Cycling", 2026, []),
+        f("Gamma", 2027, []), f("Gamma", 2027, ["GA2"]), f("Delta Racing", 2027, []), f("Alpha - Beta", 2020, []), f("Zeta - Beta", 2026, [], new Set(["alpha-beta-2025"]))].join();
+    });
+    ok('dernier maillot connu : règle de reprise', dm === '2,2,0,2,0,5,0,1,2', dm);
     // mécanisme des maillots : le jeu fictif n'a aucune équipe gagnante de l'accueil dans maillots/index.json, on en place une (Bravo Cycling = FX2) puis on redessine
     await page.evaluate(() => { state.index.latest[1].winner.team = 'Bravo Cycling'; routeur({ garder: true }); });
     await page.waitForSelector('#main_PREMIER .jpage .rcard'); await page.waitForTimeout(900);
@@ -438,7 +447,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await visite(page, '#equipe/france-2024', '#main_PREMIER .art');
     ok('article sélection nationale : tenue de l\'équipe nationale', (await page.$$('#tete_PREMIER .hero-maillot img')).length === 1);
     await visite(page, '#equipe/golf-team-2024', '#main_PREMIER .art');
-    ok('article : pas de maillot si le code UCI diffère', (await page.$$('#tete_PREMIER .hero-maillot')).length === 0);
+    ok('article : même nom, code UCI différent = dernier maillot connu', (await page.$$('#tete_PREMIER .hero-maillot img')).length === 1);
     await visite(page, '#equipe/zzz-2024', '#main_PREMIER .pg');
     ok('équipe inconnue : message propre', (await page.$eval('#main_PREMIER', e => e.textContent)).includes('introuvable'));
     await visite(page, '#equipes', '#eq-list .crow');
@@ -533,7 +542,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     const mail = await page.$$eval('#table .team-card', l => l.map(c => [c.querySelector('.tn').textContent.trim(), !!c.querySelector('.tc-logo.maillot img')]));
     const aMaillot = n => (mail.find(x => x[0] === n) || [])[1];
     ok('participants : maillot WorldDB (même nom, même code)', aMaillot('Victor Team') === true && aMaillot('Bravo Cycling') === true, mail);
-    ok('participants : pas de maillot si le code UCI diffère', aMaillot('Golf Team') === false);
+    ok('participants : même nom, code UCI différent = dernier maillot connu', aMaillot('Golf Team') === true);
     ok('participants : tenue de l\'équipe nationale pour une sélection', aMaillot('France') === true);
     ok('participants : tenue nationale PCM Mod', (await page.$$eval('#table .team-card', l => l.filter(c => c.querySelector('.tn').textContent.trim() === 'France' && c.querySelector('.maillot.pcm')).length)) === 1);
     const pcm = await page.$$eval('#table .team-card', l => l.filter(c => c.querySelector('.tc-logo.maillot.pcm img')).map(c => c.querySelector('.tn').textContent.trim()));
