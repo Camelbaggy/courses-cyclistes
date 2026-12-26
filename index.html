@@ -2195,7 +2195,7 @@ function redessinerParticipants() {
 /** Index des maillots (maillots/index.json) : { equipes: {CODE: {nom, slug}}, parSlug: {slug: CODE} } ; absent ou illisible : null (aucun maillot). */
 /** Panne (≠ absence) : la valeur provisoire sert la page en cours, puis elle est oubliée à la prochaine navigation (ou « Réessayer »). */
 function retenter(oubli) { (state.aRetenter = state.aRetenter || []).push(oubli); }
-function oublierMaillots() { Object.assign(state, { mIdx: undefined, mProm: null, mDem: false, pcmIdx: null, pcmF: {}, pcmFDem: {}, pcm: {}, pcmDem: {} }); }
+function oublierMaillots() { Object.assign(state, { mIdx: undefined, mjW: null, mjMemo: null, mProm: null, mDem: false, pcmIdx: null, pcmF: {}, pcmFDem: {}, pcm: {}, pcmDem: {} }); }
 /** Fichier de maillots : null si absent (404) ; panne : null pour cette page seulement. */
 function lireMaillots(chemin) {
   return fetch(`${BASE_MAILLOTS}/${chemin}`).then(r => { if (r.ok) return r.json(); if (r.status === 404) return null; throw new Error(`HTTP ${r.status}`); })
@@ -2245,7 +2245,7 @@ function fichierPcm(chemin, rubrique, annee) {
   state.pcmFDem[chemin] = true;
   state.pcmIdx = state.pcmIdx || lireMaillots("pcmmod/index.json");
   state.pcmIdx.then(ix => {
-    const ok = ix && (!rubrique || (rubrique === "nations" || rubrique === "manuel" ? ix[rubrique] === true : (ix[rubrique] || []).includes(+annee)));
+    const ok = ix && (!rubrique || (["nations", "manuel", "derniers"].includes(rubrique) ? ix[rubrique] === true : (ix[rubrique] || []).includes(+annee)));
     return ok ? lireMaillots(`pcmmod/${chemin}`) : null;
   }).then(d => { state.pcmF[chemin] = d || null; redessinerPcm(); });
   return undefined;
@@ -2290,34 +2290,87 @@ function maillotManuel(nom, saison) {
   const x = L.filter(e => e[0] === n && (!c || e[1] === c));
   return x.length === 1 ? PCM_IMAGE.replace("{id}", encodeURIComponent(x[0][3])) : null;
 }
-function maillotPourEquipe(nom, saison, codeConnu, codesConnus) {
+/* ===== Dernier maillot connu (règle du propriétaire du 26/12/2026) : maillot de la saison introuvable -> le plus récent maillot connu de la MÊME équipe, y
+   compris après un changement de nom mineur ; jamais après un changement d'identité complet (aucun mot distinctif commun). */
+const EQ_GENERIQUES = new Set(("team cycling cyclingteam pro proteam procycling continental club racing race equipe equipo cycliste ciclista ciclismo ciclistico cyclisme "
+  + "the de la le les du des di da do del of and et y e a by p b men s mens development devo dev academy u23 espoirs conti uci sport sports bike bikes bank "
+  + "country road group national trainee formation wielerteam ct cc vc uc as").split(" "));
+const EQ_RESERVE = /\b(development|devo|dev|academy|u23|espoirs|conti|continental|continentale|juniors?|future|next gen|generation|formation)\b/;
+const motsEq = new Map();
+const lireNomEquipe = nom => { let v = motsEq.get(nom); if (!v) { const t = normIdx(nom); motsEq.set(nom, v = { m: t.split(" ").filter(m => m.length > 1 && !EQ_GENERIQUES.has(m)), r: EQ_RESERVE.test(t) }); } return v; };
+const motsEquipe = nom => lireNomEquipe(nom).m, estReserve = nom => lireNomEquipe(nom).r;
+/** T = [[nom, code, slug, {année: maillot}]]. Preuve que c'est la même équipe : même nom exact ; sinon un mot distinctif commun ET (même code UCI ou même lignée
+ *  Wikidata) ; sinon, sans preuve, même premier sponsor et tous les mots distinctifs du nom le plus court dans l'autre, même niveau (réserve ou non), 2 saisons d'écart au plus et une seule
+ *  équipe possible. Le plus récent jusqu'à `saison` ; à défaut (aucun maillot antérieur) le plus proche ensuite : même nom, ou même équipe à 3 saisons au plus. */
+function dernierMaillot(T, nom, saison, codes, lignee) {
+  const propre = String(nom).replace(/\s*\(trainee\)\s*$/i, ""), s = slugEquipe(propre), mots = motsEquipe(propre), res = estReserve(propre), L = [];
+  codes = (codes || []).filter(Boolean);
+  const commun = m2 => m2.some(m => mots.includes(m));
+  const nbNom = {};                     // maillots portant exactement ce nom, par saison : seul, il vaut preuve même si le code UCI a changé
+  for (const [, , sl, ans] of T) if (sl === s) for (const y in ans) nbNom[y] = (nbNom[y] || 0) + 1;
+  for (const [n, c, sl, ans] of T) {
+    const m2 = motsEquipe(n), memeCode = !!c && codes.includes(c), autreCode = !!c && codes.length > 0 && !memeCode, com = commun(m2);
+    const petit = mots.length <= m2.length ? mots : m2, grand = petit === mots ? m2 : mots;
+    const inclus = petit.length > 0 && petit[0] === grand[0] && petit.every(m => grand.includes(m)) && res === estReserve(n);
+    for (const y in ans) {
+      const parLignee = !!lignee && com && lignee.has(`${sl}-${y}`);
+      const p = sl === s && (!autreCode || nbNom[y] === 1) ? 3 : (memeCode && com) || parLignee ? 2 : sl === s ? 1.5 : inclus && Math.abs(y - saison) <= 2 ? 1 : 0;
+      if (p) L.push({ y: +y, p, cle: `${sl}|${c || ""}`, m: ans[y] });
+    }
+  }
+  const choisir = (R, tri) => {
+    if (!R.length) return null;
+    const forts = R.filter(x => x.p >= 2), F = forts.length ? forts : R, y = F.map(x => x.y).sort(tri)[0];
+    const J = F.filter(x => x.y === y), max = Math.max(...J.map(x => x.p)), K = J.filter(x => x.p === max);
+    return new Set(K.map(x => x.cle)).size === 1 ? K[0] : null;   // plusieurs équipes possibles : aucune n'est devinée
+  };
+  return choisir(L.filter(x => x.y <= saison), (a, b) => b - a) || choisir(L.filter(x => x.y > saison && (x.p === 3 || x.p === 1.5 || (x.p === 2 && x.y - saison <= 3))), (a, b) => a - b);
+}
+/** Repli : dernier maillot connu parmi PCM Mod (toutes saisons) et WorldDB (2025). `undefined` tant que les fichiers ne sont pas chargés. */
+function maillotRepli(nom, saison, codes, qid, sansPcm) {
+  const D = fichierPcm("derniers.json", "derniers");
+  if (state.mIdx === undefined) demanderMaillots();
+  if (qid && state.lgIdx === undefined && !state.lgDem) { state.lgDem = true; chargerLigneesIdx().then(redessinerParticipants); }
+  if (D === undefined || state.mIdx === undefined) return undefined;
+  const memo = state.mjMemo = state.mjMemo || new Map(), cle = [nom, saison, codes, qid && state.lgIdx ? qid : "", sansPcm ? 1 : 0].join("|");
+  if (memo.has(cle)) return memo.get(cle);
+  state.mjW = state.mjW || Object.entries((state.mIdx || {}).equipes || {}).filter(([, v]) => v && v.nom && v.slug)
+    .map(([c, v]) => [v.nom, c, v.slug, { 2025: { u: `${BASE_MAILLOTS}/equipes/${c}.webp`, src: "WorldDB" } }]);
+  const lg = qid && (state.lgIdx || {})[qid], lignee = lg && lg.eq ? new Set(lg.eq) : null;
+  const pcm = sansPcm ? null : dernierMaillot(D || [], nom, saison, codes, lignee), w = dernierMaillot(state.mjW, nom, saison, codes, lignee);
+  const mieux = !pcm ? w : !w ? pcm : (pcm.y <= saison) !== (w.y <= saison) ? (pcm.y <= saison ? pcm : w) : Math.abs(saison - pcm.y) <= Math.abs(saison - w.y) ? pcm : w;
+  const res = !mieux ? null : mieux === w ? w.m : { u: PCM_IMAGE.replace("{id}", encodeURIComponent(pcm.m)), src: "PCM Mod", y: pcm.y };
+  memo.set(cle, res);
+  return res;
+}
+function maillotPourEquipe(nom, saison, codeConnu, codesConnus, qid) {
   if (!nom) return null;
   const man = maillotManuel(nom, saison);
   if (man) return { u: man, src: "PCM Mod" };
-  const e = codeConnu !== undefined ? null : ((equipeDeLibelle(nom, saison) || {}).e || {});
+  const e0 = (equipeDeLibelle(nom, saison) || {}).e || {}, e = codeConnu !== undefined ? null : e0;
   const code = codeConnu !== undefined ? codeConnu : e.code_uci || null, codes = codeConnu !== undefined ? codesConnus : e.codes_uci;
   let p = maillotPcm(nom, saison, code, codes);
+  if (p === undefined) return null;     // saison en cours de chargement : la page se redessine ensuite
   if (!p && e && e.renommee) {          // changement de nom en cours de saison (même effectif) : maillot de l'équipe-saison sœur
     const s2 = ((state.eqSaison || {})[saison] || {})[e.renommee];
     if (s2) p = maillotPcm(s2.name, saison, s2.code_uci || null, s2.codes_uci);
   }
   if (p) return { u: p, src: "PCM Mod" };
-  const w = maillotEquipe(nom, saison, codeConnu);
-  return w ? { u: w, src: "WorldDB" } : null;
+  return maillotRepli(nom, saison, code ? [code] : codes || [], qid || e0.lignee) || (m1 => (m1 ? { u: m1, src: "PCM Mod" } : null))(maillotManuel(nom, saison - 1));
 }
-function maillotEquipe(nom, saison, codeConnu) {
-  if (!nom) return null;
-  if (state.mIdx === undefined) { demanderMaillots(); return null; }
-  const M = state.mIdx, code = M && M.parSlug[slugEquipe(nom)];
-  if (!code) return null;
-  const q = codeConnu === undefined ? equipeDeLibelle(nom, saison) : null, c = codeConnu !== undefined ? codeConnu : q && q.e.code_uci;
-  if (c && c !== code) return null;
-  return `${BASE_MAILLOTS}/equipes/${code}.webp`;
+/** Image PCM Mod injoignable : maillot WorldDB de la même équipe s'il existe, sinon rien. */
+function maillotEchec(img) {
+  const sl = img.parentNode, d = sl.dataset, m = img.dataset.src === "PCM Mod" ? maillotRepli(d.eq, +d.y, [d.code], null, true) : null;
+  if (!m) return img.remove();
+  sl.className = "mjs"; img.dataset.src = m.src; img.title = ""; img.src = m.u;
 }
 /** Maillot d'une équipe-saison (tenue de l'équipe nationale pour une sélection) ; null / undefined tant que les fichiers ne sont pas chargés. */
-function maillotDeLibelle(nom, saison) {
+function maillotDeLibelle(nom, saison, code, avant) {
   const qn = nom ? equipeDeLibelle(nom, saison) : null;
-  return qn && qn.e.nationale ? maillotNation(qn.e.pays) : maillotPourEquipe(nom, saison);
+  if (qn && qn.e.nationale) return maillotNation(qn.e.pays);
+  // ancien nom donné par la source (transferts) : même équipe ; repris seulement s'il garde un mot distinctif (sinon changement d'identité complet)
+  const m = !qn && code ? maillotPourEquipe(nom, saison, code) : maillotPourEquipe(nom, saison);
+  return m || (avant && motsEquipe(avant).some(x => motsEquipe(nom).includes(x)) ? maillotPourEquipe(avant, saison) : m);
 }
 function htmlLogoEquipe(nom, saison) {
   const vide = `<span class="tc-logo ini" aria-hidden="true">${esc(initialesEquipe(nom))}</span>`;
@@ -3555,7 +3608,7 @@ function tuilesEquipe(eq) {
 function articleEquipe(eq) {
   const lig = eq.type === "lignee", y = eq.y, S = eq.saisons[y];
   const lg = eq.logo, src = lg && urlMedia(lg.url), page = lg && urlMedia(lg.page);
-  const mailO = !S ? null : eq.nationale ? maillotNation(eq.pays) : maillotPourEquipe(S.libelle || eq.nom, y, S.code_uci || null, S.codes_uci);
+  const mailO = !S ? null : eq.nationale ? maillotNation(eq.pays) : maillotPourEquipe(S.libelle || eq.nom, y, S.code_uci || null, S.codes_uci, eq.qid);
   const mail = mailO && mailO.u;
   const imgLogo = src ? `<div class="hero-logo"><img src="${esc(src)}" alt="Logo de ${esc(eq.nom)}" loading="lazy"></div>` : "";
   const imgMail = mail ? `<div class="hero-maillot${mailO.src === "PCM Mod" ? " pcm" : ""}"><img referrerpolicy="no-referrer" src="${esc(mail)}" data-src="${esc(mailO.src)}" alt="Maillot ${esc(S.libelle || eq.nom)} ${esc(y)}" loading="lazy" onerror="this.parentNode.remove()"></div>` : "";
@@ -4238,9 +4291,9 @@ const CAT_JETON = { WT: "--c-wt", Pro: "--c-pro", FDJ: "--c-fdj", "1": "--c-1", 
 /** Style inline `--cat:var(<jeton>)` d'une catégorie connue (aucune couleur en dur) ; vide sinon. */
 function catStyle(c) { const j = CAT_JETON[(c || "").replace(/[^\w]/g, "")]; return j ? `--cat:var(${j})` : ""; }
 /** Emplacement de maillot d'une équipe (rempli par majMaillotsAccueil une fois les fichiers chargés) ; rien sans équipe ni année. */
-function slotMaillot(equipe, date) {
+function slotMaillot(equipe, date, code, avant) {
   const y = typeof date === "number" ? date : (pd(date) || {}).y;
-  return equipe && y ? `<span class="mjs" data-eq="${esc(equipe)}" data-y="${y}"></span>` : "";
+  return equipe && y ? `<span class="mjs" data-eq="${esc(equipe)}" data-y="${y}"${code ? ` data-code="${esc(code)}"` : ""}${avant ? ` data-avant="${esc(avant)}"` : ""}></span>` : "";
 }
 function majMaillotsAccueil() {
   if (!state.route || !["accueil", "course", "courses", "coureur", "coureurs", "equipes", "equipe"].includes(state.route.nom)) return;
@@ -4254,11 +4307,11 @@ function majMaillotsAccueil() {
   zone.querySelectorAll(".mjs[data-eq]").forEach(sl => {
     const y = +sl.dataset.y;
     demanderEquipesAn(y, majMaillotsAccueil);
-    const m = maillotDeLibelle(sl.dataset.eq, y);
+    const m = maillotDeLibelle(sl.dataset.eq, y, sl.dataset.code, sl.dataset.avant);
     if (!m || sl.dataset.u === m.u) return;
     sl.dataset.u = m.u;
     sl.className = "mjs" + (m.src === "PCM Mod" ? " pcm" : "");
-    sl.innerHTML = `<img class="mj" src="${esc(m.u)}" data-src="${esc(m.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" title="Maillot : ${esc(sl.dataset.eq)} (${esc(m.src)})" onerror="this.remove()">`;
+    sl.innerHTML = `<img class="mj" src="${esc(m.u)}" data-src="${esc(m.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" title="Maillot : ${esc(sl.dataset.eq)} (${esc(m.src)})" onerror="maillotEchec(this)">`;
   });
 }
 /** Bandeau « À la une » : course en cours (la première), sinon le dernier résultat ; vide s'il n'y a ni l'un ni l'autre. */
@@ -4791,7 +4844,7 @@ function majTransferts() {
     if (!c.nom) return esc(CATEGORIE_CQ[c.categorie] || "—");
     const q = equipeDeLibelle(c.nom, an) || (c.nom_avant ? equipeDeLibelle(c.nom_avant, an) : null);   // même nom que dans nos données : fiche prouvée
     const nom = q ? `<a class="tlink" href="${esc(hrefEquipeSaison(q.id, an, q.e.lignee))}">${esc(c.nom)}</a>` : esc(c.nom);
-    return `<span class="tr-eq">${slotMaillot(c.nom, saison)}${nom}</span>`;
+    return `<span class="tr-eq">${slotMaillot(c.nom, saison, c.code, c.nom_avant)}${nom}</span>`;
   };
   const ligne = t => {
     const c = t.coureur, f = fiche(c);

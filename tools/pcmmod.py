@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -178,6 +179,40 @@ def verifier_manuel(dossier):
     return erreurs
 
 
+def table_derniers(dossier):
+    """[[nom, code UCI, slug, {année: id d'image}], …] : tous les maillots connus par équipe (nom + code), pour que la page puisse reprendre le dernier
+    maillot connu d'une équipe quand celui de la saison manque. Deux maillots pour le même nom et le même code une même saison : aucun des deux."""
+    out = {}
+    for f in sorted(os.listdir(dossier)):
+        if not f[:-5].isdigit():
+            continue
+        with open(os.path.join(dossier, f), encoding="utf-8") as fh:
+            lignes = json.load(fh)
+        vus = {}
+        for nom, code, slug, ident in lignes:
+            vus.setdefault((slug, code), []).append((nom, ident))
+        for cle, L in vus.items():
+            if len(L) == 1:
+                out.setdefault(cle, [None, {}])
+                out[cle][0] = L[0][0]
+                out[cle][1][f[:-5]] = L[0][1]
+    return [[nom, code, slug, ans] for (slug, code), (nom, ans) in sorted(out.items(), key=lambda kv: (kv[0][0], kv[0][1] or ""))]
+
+
+def ecrire_derniers(dossier):
+    """`derniers.json` + clé `derniers` de l'index (sans réseau, d'après les fichiers de saison présents)."""
+    T = table_derniers(dossier)
+    with open(os.path.join(dossier, "derniers.json"), "w", encoding="utf-8") as f:
+        json.dump(T, f, ensure_ascii=False, separators=(",", ":"))
+    chemin = os.path.join(dossier, "index.json")
+    with open(chemin, encoding="utf-8") as f:
+        ix = json.load(f)
+    ix["derniers"] = True
+    with open(chemin, "w", encoding="utf-8") as f:
+        json.dump(ix, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"[PCMMOD] derniers maillots connus : {len(T)} équipes")
+
+
 def _tests():
     page = ('<h2 id="World Tour" class="x">World Tour</h2><div class="peloton" title="Ag2r La Mondiale [ALM]"><a><img '
             'onerror="setBackupGraphElement(this, 10381)"></a></div><div class="peloton" title="Bora &amp; Co"><img '
@@ -195,6 +230,14 @@ def _tests():
     assert r == [{"n": "Ag2r La Mondiale", "c": "ALM", "s": "ag2r-la-mondiale", "i": 10381, "niv": "World Tour"},
                  {"n": "Bora & Co", "c": None, "s": "bora-co", "i": 7, "niv": "World Tour"}], r
     erreurs = verifier_manuel(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "maillots", "pcmmod"))
+    with tempfile.TemporaryDirectory() as d:
+        for y, L in ((2024, [["Eq A", "EQA", "eq-a", 1], ["Dbl", "D", "dbl", 2], ["Dbl", "D", "dbl", 3]]), (2025, [["Eq A", "EQA", "eq-a", 4]])):
+            with open(os.path.join(d, f"{y}.json"), "w", encoding="utf-8") as f:
+                json.dump(L, f)
+        assert table_derniers(d) == [["Eq A", "EQA", "eq-a", {"2024": 1, "2025": 4}]]
+    dossier = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "maillots", "pcmmod")
+    with open(os.path.join(dossier, "derniers.json"), encoding="utf-8") as f:
+        assert json.load(f) == table_derniers(dossier), "derniers.json périmé : python tools/pcmmod.py --derniers"
     assert not erreurs, erreurs                     # table manuelle publiée : chaque entrée désigne un seul maillot de sa saison
     print("[OK] pcmmod.py : tests locaux réussis")
 
@@ -204,10 +247,14 @@ def main():
     ap.add_argument("--saisons", default="2011-2027")
     ap.add_argument("--sortie", default=os.path.join("maillots", "pcmmod"))
     ap.add_argument("--test", action="store_true")
+    ap.add_argument("--derniers", action="store_true", help="reconstruit seulement <sortie>/derniers.json (sans réseau)")
     ap.add_argument("--epreuves", help="entites/courses/index.json : écrit seulement <sortie>/epreuves.json (table manuelle COURSES_PCM)")
     a = ap.parse_args()
     if a.test:
         _tests()
+        return
+    if a.derniers:
+        ecrire_derniers(a.sortie)
         return
     if a.epreuves:
         brut, canon, erreurs = table_epreuves(a.epreuves)
@@ -283,6 +330,7 @@ def main():
         json.dump({"source": "PCM Mod", "genere": dt.date.today().isoformat(), "image": IMAGE, "saisons": toutes,
                    "nations": rubriques["nations"], "courses": rubriques.get("courses", []),
                    "manuel": os.path.exists(os.path.join(a.sortie, "manuel.json"))}, f, ensure_ascii=False, separators=(",", ":"))
+    ecrire_derniers(a.sortie)
     print(f"[PCMMOD] {sum(saisons.values())} maillots lus, {len(toutes)} saisons -> {a.sortie}")
 
 
