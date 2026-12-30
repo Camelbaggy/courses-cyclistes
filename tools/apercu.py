@@ -53,6 +53,7 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     if (!conf.reel) await ctx.clock.setFixedTime(new Date('2026-12-23T12:00:00Z'));   // jeu fictif : « aujourd'hui » fixe
     await servirSocle(ctx, sansSocle);
     await ctx.route('https://flagcdn.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: FLAG_SVG }));
+    await ctx.route(/i\.ytimg\.com|youtube-nocookie\.com/, r => r.fulfill({ status: 200, contentType: /ytimg/.test(r.request().url()) ? 'image/svg+xml' : 'text/html', body: FLAG_SVG }));
     await ctx.route('https://pcmmod.com/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect x="22" y="7" width="213" height="242" fill="#e11d48"/></svg>' }));
     const page = await ctx.newPage();
     page.on('console', m => { if (['error', 'warning'].includes(m.type())) erreurs.push(`[console.${m.type()}] ${m.text()} ${m.location().url || ''}`); });
@@ -403,6 +404,21 @@ const FLAG_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="28"
     await page.goBack(); await pret(page, '#main_PREMIER .jpage');
     ok("un filtre ne crée pas d'entrée d'historique", await accueil(), await hash());
     // lien profond ntfy
+    await visite(page, '#course/fx-tour-test/7', '#main_PREMIER .art');
+    // résumé vidéo (docs/regles/videos.md) : lecteur chargé au toucher seulement, repli vers YouTube, aucune vidéo sur les classements finaux
+    const vid = () => page.evaluate(() => { const v = [...document.querySelectorAll('.art')].pop(), b = [...v.querySelectorAll('.vid-bloc')], e = b[0] && b[0].querySelector('.vid-ecran'), f = b[0] && b[0].querySelector('iframe'); return { n: b.length, balise: e && e.tagName, h: e && e.offsetHeight, w: e && e.offsetWidth, href: e && e.getAttribute('href'), pied: b[0] && b[0].querySelector('.vid-pied').innerText, src: f && f.src }; });
+    await page.waitForSelector('.vid-bloc');
+    let V = await vid();
+    ok('étape avec vidéo : bloc, bouton de lecture >= 200 x 200, pas de lecteur chargé', V.n === 1 && V.balise === 'BUTTON' && V.h >= 200 && V.w >= 200 && !V.src && /Résumé vidéo · Eurosport/.test(V.pied), V);
+    await page.locator('.vid-bloc').first().screenshot({ path: path.join(sortie, 'video-etape.png') }); await page.screenshot({ path: path.join(sortie, 'video-fiche.png') });
+    await page.locator('button.vid-ecran').last().click(); V = await vid();
+    ok('vidéo : lecteur sans cookie au toucher', /^https:\/\/www\.youtube-nocookie\.com\/embed\/AAAAAAAAAAA\?/.test(V.src || ''), V);
+    await visite(page, '#course/fx-tour-test/6', '#main_PREMIER .art'); await page.waitForTimeout(300); V = await vid();
+    ok('vidéo non lisible dans la page : lien YouTube, derniers kilomètres, langue', V.balise === 'A' && /watch\?v=BBBBBBBBBBB/.test(V.href) && /Derniers kilomètres · TNT Sports · en anglais/.test(V.pied), V);
+    await visite(page, '#course/fx-tour-test/5', '#main_PREMIER .art'); await page.waitForTimeout(300);
+    ok('étape sans vidéo : rien', (await vid()).n === 0 && await page.evaluate(() => getComputedStyle(document.getElementById('video-slot')).display === 'none'));
+    await visite(page, '#course/fx-classique-paves', '#main_PREMIER .art'); await page.waitForTimeout(300);
+    ok("course d'un jour : vidéo", (await vid()).n === 1, await vid());
     await visite(page, '#course/fx-tour-test/7', '#main_PREMIER .art');
     ok('lien profond #course/<id>/<étape>', await page.evaluate(() => !!document.querySelector('.stage-chip.active')) && (await hash()) === '#course/fx-tour-test/7', await hash());
     // anciennes URL

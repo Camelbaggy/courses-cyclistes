@@ -516,6 +516,11 @@ heure_arrivee?: [tôt, tard]}]}`. Publié seulement si l'année du titre du site
 tombent dans celles du calendrier (±2 j) ; relu au plus une fois par 20 h. Horaires : seulement ceux publiés (page d'étape). L'entrée
 `upcoming` porte `parcours` (chemin) ; `jours-<année>.json` a alors une ligne par étape (`l`, `de`, `vers`, `km`, `t`).
 
+### 4.11 `data/videos-<saison>.json` (résumés vidéo officiels, `videos_courses.py`)
+
+`{version: 1, courses: {<race_id>: {"<numéro d'étape>" | "F": [vidéo YouTube, chaîne, langue, lisible dans la page 1|0, derniers kilomètres 1|0]}}}` ; « F » = course d'un jour. Course ou étape absente = pas de vidéo.
+`data/videos-etat.json` (interne) : `{liens: {"<saison>|<race_id>|<étape>": {vidéo: derniers km}}, videos: {vidéo: {c, t, i, fr?, d?, v}}, saison_lue?}`.
+
 ## 5. Interfaces Python (contrat entre modules)
 
 Tous les modules utilisent `netutil.py` (`fetch_text`, `fetch_json`, `post_form_json`, pause par hôte, cache

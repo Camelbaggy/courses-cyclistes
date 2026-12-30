@@ -34,6 +34,7 @@ pièges mesurés) est dans `docs/regles/`, un fichier par sujet.
 | Toute modification d'`index.html` : feuilles, retour, favoris, actualisation, routeur, pages, crédits | `docs/regles/interface.md` |
 | Apparence et composants, fiches coureur, épreuve, édition, équipe, transferts | `docs/regles/design_fiches.md` |
 | Maillots (`maillots/`, WorldDB, PCM Mod) | `docs/regles/maillots.md` |
+| Résumés vidéo des courses et des étapes (`videos_courses.py`, chaînes officielles, lecteur) | `docs/regles/videos.md` |
 | Schéma d'un fichier JSON, interface d'un module, règles de sélection | `docs/SPEC.md` |
 
 Point de reprise (état, à vérifier) : `docs/AVANCEMENT.md`. Études des sources : `docs/recherche/`.

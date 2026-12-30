@@ -51,6 +51,12 @@ jobs:
           if [ "$SANS_PUSH" = "true" ]; then ARGS="$ARGS --no-notify"; fi
           python run_pipeline.py $ARGS
           python .github/scripts/course_lointaine.py --memoriser
+      - name: Résumés vidéo officiels (jamais bloquant)
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python videos_courses.py
       - name: Publication des données
         id: publication
         run: bash .github/scripts/publier.sh
