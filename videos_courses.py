@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from netutil import normalize
 
 VERSION = 1
-REGLES = 2            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
+REGLES = 3            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
 JOURS = 10            # courses relues à chaque passage
 JOURS_PUBLICATION = 2
 MATIN = 12           # avant midi UTC, une vidéo raconte le plus souvent l'étape de la veille
@@ -358,7 +358,7 @@ def passer(data, depuis="", cle="", maintenant=None):
             r = associer({**v, "d": f.get("d")}, courses)
             if r:
                 liens.setdefault(f"{saison[r[0]]}|{r[0]}|{r[1]}", {})[v["id"]] = r[2]
-                ev[v["id"]] = {**f, "c": v["c"], "t": v["t"]}
+                ev[v["id"]] = {**f, "c": v["c"], "t": v["t"], "p": v["p"] + (f"T{v['h']:02d}" if v.get("h") is not None else "")}
         if cle and entier and all(lots):       # une chaîne en panne : toute la saison sera relue au passage suivant
             etat["saison_lue"] = auj
     limite = (maintenant.date() - dt.timedelta(days=JOURS_VERIF)).isoformat()
