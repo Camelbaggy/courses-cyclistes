@@ -519,7 +519,7 @@ tombent dans celles du calendrier (±2 j) ; relu au plus une fois par 20 h. Hora
 ### 4.11 `data/videos-<saison>.json` (résumés vidéo officiels, `videos_courses.py`)
 
 `{version: 1, courses: {<race_id>: {"<numéro d'étape>" | "F": [vidéo YouTube, chaîne, langue, lisible dans la page 1|0, derniers kilomètres 1|0]}}}` ; « F » = course d'un jour. Course ou étape absente = pas de vidéo.
-`data/videos-etat.json` (interne) : `{liens: {"<saison>|<race_id>|<étape>": {vidéo: derniers km}}, videos: {vidéo: {c, t, i, fr?, d?, v}}, saison_lue?}`.
+`data/videos-etat.json` (interne) : `{liens: {"<saison>|<race_id>|<étape>": {vidéo: derniers km}}, videos: {vidéo: {c, t, p (publication, heure UTC), i, fr?, d?, v}}, saison_lue?}`.
 
 ## 5. Interfaces Python (contrat entre modules)
 
