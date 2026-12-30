@@ -31,7 +31,7 @@ REGLES = 4            # à augmenter quand la reconnaissance change : avec la cl
 JOURS = 10            # courses relues à chaque passage
 JOURS_PUBLICATION = 2
 MATIN = 12           # avant midi UTC, une vidéo raconte le plus souvent l'étape de la veille
-JOURS_VERIF = 25      # données YouTube relues avant 30 jours (conditions de l'API)
+JOURS_VERIF = 25      # sans clé ; avec la clé, chaque vidéo est revérifiée chaque jour (les conditions de l'API imposent moins de 30 jours)
 API = "https://www.googleapis.com/youtube/v3/"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
@@ -390,7 +390,7 @@ def passer(data, depuis="", cle="", maintenant=None):
             etat["saison_lue"] = auj
     limite = (maintenant.date() - dt.timedelta(days=JOURS_VERIF)).isoformat()
     if cle:
-        for x, f in fiches_api([x for x, f in ev.items() if f.get("fr") is None or f["v"] < limite], cle, auj).items():
+        for x, f in fiches_api([x for x, f in ev.items() if f.get("fr") is None or f["v"] < auj], cle, auj).items():
             ev[x].update(f or {"fr": 0, "i": 0, "v": auj})
     else:
         for x in [x for x, f in ev.items() if "v" not in f or f.get("fr") is None and f["v"] < limite]:
