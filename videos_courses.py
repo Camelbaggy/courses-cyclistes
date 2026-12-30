@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from netutil import normalize
 
 VERSION = 1
-REGLES = 3            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
+REGLES = 4            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
 JOURS = 10            # courses relues à chaque passage
 JOURS_PUBLICATION = 2
 MATIN = 12           # avant midi UTC, une vidéo raconte le plus souvent l'étape de la veille
@@ -71,12 +71,12 @@ LIGNE = re.compile(r"\b(course en ligne|road race)\b")
 EXCLUS = re.compile(
     r"\b(femmes?|feminin\w*|femenin\w*|women s?|womens|donne|ladies|dames|tdff\w*|cyclo ?cross|superprestige|gravel|vtt|mtb|cross country|piste|track|espoirs|juniors?|u ?23|under 23|next gen|giro e|giroe\w*|relais|mixed|par equipes|"
     r"parcours|official route|the route|route (?:of )?(?:the )?stage|teaser|promo|preview|presentation|avant course|reco|recon|minute maillot|onboard|best of|last km|flamme rouge|emotions?|coulisses|decrypt\w*|analyses?|analysis|interviews?|reactions?|react|bistrot|palette|"
-    r"podcast|debriefs?|debats?|conference|pronostic\w*|zapping|top \d+|plus belles?|plus beaux?|greatest|best moments of|le jour ou|retro|film du|grand recit|toutes les victoires|best|semaine|21 etapes|live|en direct|replay|diffuse|"
+    r"podcast|debriefs?|debats?|conference|pronostic\w*|zapping|top \d+|plus belles?|plus beaux?|greatest|best moments of|le jour ou|retro|film du|grand recit|toutes les victoires|best|semaine|week|edition|21 etapes|live|en direct|replay|diffuse|"
     r"for dummies|pour les nuls|victoire a retardement|criterium de (singapour|saitama)|singapore|saitama|course by|explained|explique\w*|gruppetto|quel(?:le)?s? (?:est|sont)|qui est|discours)\b")
 RESUME = re.compile(r"\b(resumes?|temps forts|moments forts|meilleurs moments|highlights?)\b")
 RESUME_DESC = re.compile(r"\b(resume|temps forts|meilleurs moments|highlights|revivez|moments forts)\b")
 DERNIERS_KM = re.compile(r"\b(derniers? (kilometres?|km)|final km\w*|final kilomet\w+)\b")
-ETAPE = re.compile(r"\b(?:(?:etape|stage) (\d{1,2})|(\d{1,2}) ?(?:e|er|ere|eme|re)? (?:etape|stage)|(\d{1,2})(?:st|nd|rd|th) stage|(prologue)|((?<!avant )derniere etape|final stage)(?! \d))\b")
+ETAPE = re.compile(r"\b(?:(?:etape|stage) (\d{1,2})|(\d{1,2}) ?(?:e|er|ere|eme|re)? (?:etape|stage)|(\d{1,2})(?:st|nd|rd|th) stage|(prologue)|((?<!avant )derniere etape|final stage)(?! \d)|(premiere etape))\b")
 COMPTEUR = {"rss": 0, "oembed": 0, "api": 0}
 
 
@@ -206,7 +206,7 @@ def cite(t, ecritures):
 
 def numero_etape(t):
     """Numéro d'étape écrit dans un titre normalisé ; 0 = prologue, -1 = dernière étape, None = aucun ou plusieurs différents."""
-    vus = {int(a or b or c) if a or b or c else 0 if p else -1 for a, b, c, p, d in ETAPE.findall(t)}
+    vus = {int(a or b or c) if a or b or c else 0 if p else 1 if un else -1 for a, b, c, p, d, un in ETAPE.findall(t)}
     return vus.pop() if len(vus) == 1 else None
 
 
@@ -214,6 +214,30 @@ def noms_famille(nom):
     """Mots du nom qui suffisent à citer un coureur (« Jonas Vingegaard Hansen » : Vingegaard ou Hansen)."""
     m = norm(nom).split()
     return {x for x in m[1:] if len(x) > 3} or {" ".join(m)} - {""}
+
+
+def vainqueur_cite(t, nom):
+    return any(f" {x} " in f" {t} " for x in noms_famille(nom))
+
+
+def recaler(liens, courses, ev):
+    """Vidéo sans numéro publiée le LENDEMAIN après-midi (Algarve, Luxembourg 2026) : elle passe à la veille si elle en cite le vainqueur, que la chaîne n'a rien d'autre
+    pour la veille, et que le vainqueur du jour n'est pas cité ou que la chaîne a une autre vidéo du jour. Sans effet si on la relance."""
+    for c in courses:
+        if c["jour"]:
+            continue
+        E = sorted(c["etapes"], key=lambda e: e[1])
+        cle = lambda e: f"{c['saison']}|{c['id']}|{e[0]}"
+        for avant, e in zip(E, E[1:]):
+            if (dt.date.fromisoformat(e[1]) - dt.date.fromisoformat(avant[1])).days != 1:
+                continue
+            for v in sorted(liens.get(cle(e)) or {}, key=lambda v: ev[v].get("p") or ""):
+                t, ch = norm(ev[v]["t"]), ev[v]["c"]
+                chaine = lambda k: [x for x in liens.get(k) or {} if ev[x]["c"] == ch]
+                if numero_etape(t) is None and vainqueur_cite(t, avant[2]) and not chaine(cle(avant)) and e[2] and (not vainqueur_cite(t, e[2]) or len(chaine(cle(e))) > 1):
+                    liens.setdefault(cle(avant), {})[v] = liens[cle(e)].pop(v)
+    for k in [k for k, l in liens.items() if not l]:
+        del liens[k]
 
 
 def description_propre(videos):
@@ -256,7 +280,7 @@ def associer(v, courses):
     if len(cands) != 1:
         return None
     c = cands[0]
-    gagne = lambda e: any(f" {x} " in f" {t} " for x in noms_famille(e[2]))
+    gagne = lambda e: vainqueur_cite(t, e[2])
     if c["jour"]:
         return (c["id"], "F", km) if annonce or souple and (d >= 300 if d is not None else gagne(c["etapes"][0])) else None
     proches = [e for e in c["etapes"] if 0 <= ecart(e[1]) <= JOURS_PUBLICATION]
@@ -276,7 +300,9 @@ def associer(v, courses):
     e = jour or [e for e in proches if ecart(e[1]) == 1]
     if len(e) > 1:
         e = [x for x in e if gagne(x)]                 # deux demi-étapes : le vainqueur départage
-    return (c["id"], str(e[0][0]), km) if len(e) == 1 and (annonce or souple and (d >= 300 if d is not None else gagne(e[0]))) else None
+    if len(e) != 1 or not souple and not gagne(e[0]):          # une chaîne qui numérote ses étapes : sans numéro, c'est le bilan de la course ou de la semaine
+        return None
+    return (c["id"], str(e[0][0]), km) if annonce or souple and (d >= 300 if d is not None else gagne(e[0])) else None
 
 
 def rang(x, chaine, duree=None, titre=""):
@@ -359,6 +385,7 @@ def passer(data, depuis="", cle="", maintenant=None):
             if r:
                 liens.setdefault(f"{saison[r[0]]}|{r[0]}|{r[1]}", {})[v["id"]] = r[2]
                 ev[v["id"]] = {**f, "c": v["c"], "t": v["t"], "p": v["p"] + (f"T{v['h']:02d}" if v.get("h") is not None else "")}
+        recaler(liens, courses, ev)
         if cle and entier and all(lots):       # une chaîne en panne : toute la saison sera relue au passage suivant
             etat["saison_lue"] = auj
     limite = (maintenant.date() - dt.timedelta(days=JOURS_VERIF)).isoformat()
@@ -448,6 +475,18 @@ def _test():
     essai(EU, "TOUR DE L'ALGARVE - Une étape folle", "2026-02-21", None, 620, h=8)
     essai(EU, "ALULA TOUR 2026 - Jonathan Milan s'offre son premier bouquet de 2026 !", "2026-01-28", ("ula", "1"), 489, h=8)
     essai(EU, "ALULA TOUR 2026 - Jonathan Milan reçu 2 sur 2 !", "2026-01-29", ("ula", "2"), 483, h=8)
+    essai(AS, "Tour de France 2026 - First week highlights", "2026-07-12", None, 400)
+    essai(AS, "Tour Auvergne-Rhône-Alpes 2026 - Race Highlights", "2026-06-14", None, 400)
+    liens = {"2026|alg|4": {"a": 0}, "2026|ula|2": {"b": 0, "c": 0}, "2026|alg|2": {"d": 0}}
+    fiches = {"a": {"c": EU, "t": "TOUR DE L'ALGARVE - Seixas IMPRESSIONNE ENCORE sur un chrono, Ganna intouchable", "p": "2026-02-21T15"}, "b": {"c": EU, "t": "ALULA TOUR 2026 - Jonathan Milan s'offre son premier bouquet de 2026 !", "p": "2026-01-28T14"},
+              "c": {"c": EU, "t": "ALULA TOUR 2026 - Jonathan Milan reçu 2 sur 2 !", "p": "2026-01-29T09"}, "d": {"c": EU, "t": "TOUR DE L'ALGARVE - PAUL SEIXAS", "p": "2026-02-20T08"}}
+    for _ in range(2):
+        recaler(liens, cs, fiches)
+        assert liens == {"2026|alg|3": {"a": 0}, "2026|ula|1": {"b": 0}, "2026|ula|2": {"c": 0}, "2026|alg|2": {"d": 0}}, liens
+    fiches["d"]["t"] = "TOUR DE L'ALGARVE - Filippo Ganna s'impose"
+    liens = {"2026|alg|4": {"a": 0}, "2026|alg|3": {"d": 0}}                         # la veille a déjà sa vidéo : le titre parle du jour
+    recaler(liens, cs, fiches)
+    assert liens == {"2026|alg|4": {"a": 0}, "2026|alg|3": {"d": 0}}
     essai(EU, "🚀🚴 Paul Magnier s'impose sur le Tour de l'Algarve ! #cycling", "2026-02-21", None, 165, h=17)
     essai(TN, "Paul Seixas STUNS With Maiden Lombardia Win! 🔥| The Gruppetto", "2026-10-11", None, 1500)
     # deux étapes citées ; numéros
