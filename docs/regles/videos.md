@@ -17,6 +17,7 @@ Eurosport France, France TV Sport, RTBF Sport, Tour de France (ASO) en français
 2. Course nommée (nom ou `ALIAS`) et courue de 0 à 2 jours avant la publication ; année du titre égale à celle de la publication ; le nom le plus long l'emporte, une seule course possible. « Giro » seul n'est jamais « Giro d'Abruzzo » (`SEUL`).
 3. Étape : son numéro (« 14e étape », « Stage 7 », « dernière étape », « prologue ») ; deux numéros = rien. Sans numéro : la seule étape du jour de publication, à défaut celle de la veille. Publiée avant midi UTC un jour d'étape : le vainqueur cité décide, la veille d'abord (Eurosport publie parfois le lendemain matin : Algarve, AlUla) ; aucun vainqueur cité = rien. Publiée l'après-midi du lendemain : `recaler` (vainqueur de la veille cité, rien d'autre de la chaîne pour la veille).
    Chaîne qui numérote ses étapes : sans numéro ni vainqueur du jour, c'est un bilan de semaine ou de course, donc rien.
+- Championnat en ligne : sans « résumé » ni « course en ligne », une chaîne `souple` est acceptée si le titre cite le vainqueur (signalé par le propriétaire, Grégoire 2026).
 4. Annonce (résumé, temps forts, highlights, derniers kilomètres, dans le titre ou la description) ; chaîne `souple` sans annonce : durée d'au moins 5 min, ou vainqueur cité si la durée est inconnue (pas de clé).
 5. Choix (`rang`) : résumé avant derniers kilomètres, langue, lisible dans la page, ordre des chaînes, durée.
 

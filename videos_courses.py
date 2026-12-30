@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from netutil import normalize
 
 VERSION = 1
-REGLES = 4            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
+REGLES = 5            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
 JOURS = 10            # courses relues à chaque passage
 JOURS_PUBLICATION = 2
 MATIN = 12           # avant midi UTC, une vidéo raconte le plus souvent l'étape de la veille
@@ -270,7 +270,7 @@ def associer(v, courses):
         if not any(0 <= ecart(e[1]) <= JOURS_PUBLICATION for e in c["etapes"]):
             continue
         force = cite(t, c["noms"])
-        if not force or c["champ"] and (c["champ"] == "clm") != bool(CLM.search(t)) or c["champ"] == "ligne" and not (LIGNE.search(t) or annonce and not CLM.search(t)):
+        if not force or c["champ"] and (c["champ"] == "clm") != bool(CLM.search(t)) or c["champ"] == "ligne" and not (LIGNE.search(t) or (annonce or souple and vainqueur_cite(t, c["etapes"][0][2])) and not CLM.search(t)):
             continue
         cands.append((force, c))
     if not cands:
@@ -467,6 +467,10 @@ def _test():
     essai(EU, "VUELTA 2026 - La CHUTE TERRIBLE de Tadej Pogacar qui ABANDONNE sur le Tour d'Espagne !", "2026-08-26", None, 273)
     essai(EU, "Cyclisme : Paris-Roubaix, Mondiaux... Quelle est la meilleure course de l'année ?", "2026-04-12", None, 690)
     essai(GI, "ATTACK AFTER ATTACK IN A THRILLING FINAL! 🔥 | Stage 10 | Il Giro d'Abruzzo 2026", "2026-05-19", None)       # une autre course que le Giro
+    # championnat en ligne : Eurosport n'écrit ni « résumé » ni « course en ligne », le vainqueur cité suffit (lien envoyé par le propriétaire)
+    cs += [C("fr", "Championnats de France · course en ligne", True, (0, "2026-06-28", "Romain Gregoire"))]
+    essai(EU, "CHAMPIONNATS DE FRANCE 2026 - STRATÉGIE PARFAITE ! Romain Grégoire sacré après une course palpitante", "2026-06-28", ("fr", "F"), 700)
+    essai(EU, "CHAMPIONNATS DE FRANCE 2026 - STRATÉGIE PARFAITE ! Une autre sacrée après une course palpitante", "2026-06-28", None, 700)
     # publiées le lendemain matin (cas réels : Tours de l'Algarve et d'AlUla) : l'étape de la veille
     cs += [C("alg", "Volta ao Algarve em Bicicleta", False, (2, "2026-02-19", "Paul Seixas"), (3, "2026-02-20", "Filippo Ganna"), (4, "2026-02-21", "Paul Magnier")),
            C("ula", "AlUla Tour", False, (1, "2026-01-27", "Jonathan Milan"), (2, "2026-01-28", "Jonathan Milan"), (3, "2026-01-29", "Yannis Voisard"))]
