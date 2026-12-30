@@ -27,8 +27,10 @@ from concurrent.futures import ThreadPoolExecutor
 from netutil import normalize
 
 VERSION = 1
+REGLES = 2            # à augmenter quand la reconnaissance change : avec la clé, toute la saison est rejugée au passage suivant
 JOURS = 10            # courses relues à chaque passage
 JOURS_PUBLICATION = 2
+MATIN = 12           # avant midi UTC, une vidéo raconte le plus souvent l'étape de la veille
 JOURS_VERIF = 25      # données YouTube relues avant 30 jours (conditions de l'API)
 API = "https://www.googleapis.com/youtube/v3/"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -70,7 +72,7 @@ EXCLUS = re.compile(
     r"\b(femmes?|feminin\w*|femenin\w*|women s?|womens|donne|ladies|dames|tdff\w*|cyclo ?cross|superprestige|gravel|vtt|mtb|cross country|piste|track|espoirs|juniors?|u ?23|under 23|next gen|giro e|giroe\w*|relais|mixed|par equipes|"
     r"parcours|official route|the route|route (?:of )?(?:the )?stage|teaser|promo|preview|presentation|avant course|reco|recon|minute maillot|onboard|best of|last km|flamme rouge|emotions?|coulisses|decrypt\w*|analyses?|analysis|interviews?|reactions?|react|bistrot|palette|"
     r"podcast|debriefs?|debats?|conference|pronostic\w*|zapping|top \d+|plus belles?|plus beaux?|greatest|best moments of|le jour ou|retro|film du|grand recit|toutes les victoires|best|semaine|21 etapes|live|en direct|replay|diffuse|"
-    r"for dummies|pour les nuls|victoire a retardement|criterium de (singapour|saitama)|singapore|saitama|course by|explained|explique\w*|quel(?:le)?s? (?:est|sont)|qui est|discours)\b")
+    r"for dummies|pour les nuls|victoire a retardement|criterium de (singapour|saitama)|singapore|saitama|course by|explained|explique\w*|gruppetto|quel(?:le)?s? (?:est|sont)|qui est|discours)\b")
 RESUME = re.compile(r"\b(resumes?|temps forts|moments forts|meilleurs moments|highlights?)\b")
 RESUME_DESC = re.compile(r"\b(resume|temps forts|meilleurs moments|highlights|revivez|moments forts)\b")
 DERNIERS_KM = re.compile(r"\b(derniers? (kilometres?|km)|final km\w*|final kilomet\w+)\b")
@@ -111,6 +113,12 @@ def duree_s(iso):
     return sum(int(x or 0) * k for x, k in zip(m.groups(), (86400, 3600, 60, 1))) if m else None
 
 
+def heure(iso):
+    """Heure UTC d'une date de publication (YouTube la donne en UTC), None si absente."""
+    m = re.match(r"\d{4}-\d\d-\d\dT(\d\d)", iso or "")
+    return int(m.group(1)) if m else None
+
+
 def lisible_fr(restriction):
     r = restriction or {}
     return "FR" in r["allowed"] if isinstance(r.get("allowed"), list) else "FR" not in (r.get("blocked") or [])
@@ -147,7 +155,7 @@ def videos_rss(chaine):
             m = re.search(p, e, re.S)
             return html.unescape(m.group(1)) if m else ""
         if "/shorts/" not in g(r'<link rel="alternate" href="([^"]*)"'):
-            out.append({"id": g(r"<yt:videoId>(.*?)</yt:videoId>"), "c": chaine, "t": g(r"<title>(.*?)</title>"), "p": g(r"<published>(.*?)</published>")[:10], "desc": g(r"<media:description>(.*?)</media:description>")})
+            out.append({"id": g(r"<yt:videoId>(.*?)</yt:videoId>"), "c": chaine, "t": g(r"<title>(.*?)</title>"), "p": g(r"<published>(.*?)</published>")[:10], "h": heure(g(r"<published>(.*?)</published>")), "desc": g(r"<media:description>(.*?)</media:description>")})
     return [v for v in out if v["id"] and v["p"]]
 
 
@@ -159,7 +167,7 @@ def videos_api(chaine, cle, depuis):
             p["pageToken"] = page
         d = _api("playlistItems", cle, **p) or {}
         lot = [{"id": (x.get("contentDetails") or {}).get("videoId") or "", "c": chaine, "t": (x.get("snippet") or {}).get("title") or "", "desc": (x.get("snippet") or {}).get("description") or "",
-                "p": ((x.get("contentDetails") or {}).get("videoPublishedAt") or "")[:10]} for x in d.get("items") or []]
+                "p": ((x.get("contentDetails") or {}).get("videoPublishedAt") or "")[:10], "h": heure((x.get("contentDetails") or {}).get("videoPublishedAt"))} for x in d.get("items") or []]
         lot = [v for v in lot if v["id"] and v["p"]]
         out += lot
         page = d.get("nextPageToken") or ""
@@ -202,9 +210,10 @@ def numero_etape(t):
     return vus.pop() if len(vus) == 1 else None
 
 
-def nom_famille(nom):
+def noms_famille(nom):
+    """Mots du nom qui suffisent à citer un coureur (« Jonas Vingegaard Hansen » : Vingegaard ou Hansen)."""
     m = norm(nom).split()
-    return m[-1] if m and len(m[-1]) > 3 else " ".join(m[-2:])
+    return {x for x in m[1:] if len(x) > 3} or {" ".join(m)} - {""}
 
 
 def description_propre(videos):
@@ -221,7 +230,7 @@ def associer(v, courses):
     `courses` : {id, noms, champ, jour (True = course d'un jour), etapes: [(n, date, nom du vainqueur)]}."""
     t = norm(v["t"])
     souple, d = CHAINES[v["c"]][2], v.get("d")
-    if EXCLUS.search(t) or re.search(r"[\"«“]", v["t"]) or "#shorts" in v["t"].lower() or d is not None and not 150 <= d <= 1800:
+    if EXCLUS.search(t) or re.search(r"[\"«“]", v["t"]) or "#shorts" in v["t"].lower() or "#" in v["t"] and d is not None and d <= 180 or d is not None and not 150 <= d <= 1800:
         return None
     annees = {int(a) for a in re.findall(r"\b(?:19|20)\d\d\b", t)}
     if annees and int(v["p"][:4]) not in annees:
@@ -247,7 +256,7 @@ def associer(v, courses):
     if len(cands) != 1:
         return None
     c = cands[0]
-    gagne = lambda e: bool(e[2]) and f" {nom_famille(e[2])} " in f" {t} "
+    gagne = lambda e: any(f" {x} " in f" {t} " for x in noms_famille(e[2]))
     if c["jour"]:
         return (c["id"], "F", km) if annonce or souple and (d >= 300 if d is not None else gagne(c["etapes"][0])) else None
     proches = [e for e in c["etapes"] if 0 <= ecart(e[1]) <= JOURS_PUBLICATION]
@@ -259,15 +268,20 @@ def associer(v, courses):
     if ETAPE.search(t):
         return None                                    # plusieurs étapes citées : jamais deviné
     # pas de numéro : la seule étape du jour de publication, à défaut celle de la veille (jamais la veille si une étape s'est courue le jour même)
-    e = [e for e in proches if ecart(e[1]) == 0] or [e for e in proches if ecart(e[1]) == 1]
+    jour, veille = [e for e in proches if ecart(e[1]) == 0], [e for e in proches if ecart(e[1]) == 1]
+    if jour and veille and (v.get("h") if v.get("h") is not None else 24) < MATIN:      # publiée le matin : le vainqueur cité décide, la veille d'abord
+        jour = [e for e in veille if gagne(e)] or [e for e in jour if gagne(e)]
+        if not jour:
+            return None
+    e = jour or [e for e in proches if ecart(e[1]) == 1]
     if len(e) > 1:
         e = [x for x in e if gagne(x)]                 # deux demi-étapes : le vainqueur départage
     return (c["id"], str(e[0][0]), km) if len(e) == 1 and (annonce or souple and (d >= 300 if d is not None else gagne(e[0]))) else None
 
 
-def rang(x, chaine, duree=None):
-    """x : [vidéo, chaîne, langue, lisible, derniers km] ; à égalité, la plus longue."""
-    return ({"fr": 0, "en": 1}.get(x[2], 2) + 3 * x[4], 1 - x[3], ORDRE[chaine], -(duree or 0))
+def rang(x, chaine, duree=None, titre=""):
+    """x : [vidéo, chaîne, langue, lisible, derniers km] ; à égalité, celle qui s'annonce comme un résumé, puis la plus longue."""
+    return ({"fr": 0, "en": 1}.get(x[2], 2) + 3 * x[4], 1 - x[3], ORDRE[chaine], not RESUME.search(norm(titre)), -(duree or 0))
 
 
 # ------------------------------------------------------------------ passage
@@ -318,6 +332,8 @@ def passer(data, depuis="", cle="", maintenant=None):
     chemin = os.path.join(data, "videos-etat.json")
     etat = _lire(chemin) or {}
     liens, ev = etat.setdefault("liens", {}), etat.setdefault("videos", {})     # liens : {"saison|race|étape": {vidéo: derniers km}} ; videos : {c, t, i, fr, d, v}
+    if cle and etat.get("regles") != REGLES:                                      # règles changées : tout est rejugé
+        etat.pop("saison_lue", None)
     if cle and not etat.get("saison_lue") and not depuis:                         # premier passage avec la clé : toute la saison
         depuis = f"{maintenant.year if maintenant.month > 1 else maintenant.year - 1}-01-01"
     entier = bool(depuis)
@@ -329,6 +345,10 @@ def passer(data, depuis="", cle="", maintenant=None):
         for l in lots:
             description_propre(l)
         lues = [v for l in lots for v in l]
+        if cle and entier and all(lots) and etat.get("regles") != REGLES:
+            for k in [k for k in liens if k.split("|")[1] in {c["id"] for c in courses}]:
+                del liens[k]
+            etat["regles"] = REGLES
         fiches = {}
         if cle:
             fiches = fiches_api([v["id"] for v in lues if v["id"] not in ev and any(cite(norm(v["t"]), c["noms"]) for c in courses)], cle, auj)
@@ -351,7 +371,7 @@ def passer(data, depuis="", cle="", maintenant=None):
     sorties = {str(an): {} for an in (_lire(os.path.join(data, "seasons.json")) or {}).get("available") or []}   # fichier vide plutôt qu'absent
     for k, l in liens.items():
         an, race, ref = k.split("|")
-        choix = [([x, *CHAINES[ev[x]["c"]][:2], ev[x]["i"], km], ev[x]["c"], ev[x].get("d")) for x, km in l.items() if ev[x].get("fr") != 0 and "i" in ev[x]]
+        choix = [([x, *CHAINES[ev[x]["c"]][:2], ev[x]["i"], km], ev[x]["c"], ev[x].get("d"), ev[x].get("t") or "") for x, km in l.items() if ev[x].get("fr") != 0 and "i" in ev[x]]
         sorties.setdefault(an, {})
         if choix:
             sorties[an].setdefault(race, {})[ref] = min(choix, key=lambda c: rang(*c))[0]
@@ -378,8 +398,8 @@ def _test():
           C("strade", "Strade Bianche", True, (0, "2026-03-07", "Tadej Pogačar")), C("tda", "Tour Auvergne - Rhône-Alpes", False, (7, "2026-06-13", "Paul Seixas"), (8, "2026-06-14", "Paul Seixas"))]
     EU, RT, AS, TN, GI, FL = ("UCozt5iXNqmhU1I7tcjJ0UFQ", "UCLrFHKfx_Fs8vBJBRBeGIKg", "UCSpycUnuU0IVF7gGIhGojhg", "UCfDfvvMARk4TKcC62ALi6eA", "UCe10BxbsFg9Kbmkg-ean_Dg", "UCljVdpux_uz7NydDWYEeSIA")
 
-    def essai(c, titre, p, attendu, d=None, desc=""):
-        r = associer({"c": c, "t": titre, "p": p, "d": d, "propre": desc}, cs)
+    def essai(c, titre, p, attendu, d=None, desc="", h=None):
+        r = associer({"c": c, "t": titre, "p": p, "d": d, "h": h, "propre": desc}, cs)
         assert (r and r[:2]) == attendu, (titre, r)
         return r
     # Eurosport raconte sans dire « résumé »
@@ -420,6 +440,16 @@ def _test():
     essai(EU, "VUELTA 2026 - La CHUTE TERRIBLE de Tadej Pogacar qui ABANDONNE sur le Tour d'Espagne !", "2026-08-26", None, 273)
     essai(EU, "Cyclisme : Paris-Roubaix, Mondiaux... Quelle est la meilleure course de l'année ?", "2026-04-12", None, 690)
     essai(GI, "ATTACK AFTER ATTACK IN A THRILLING FINAL! 🔥 | Stage 10 | Il Giro d'Abruzzo 2026", "2026-05-19", None)       # une autre course que le Giro
+    # publiées le lendemain matin (cas réels : Tours de l'Algarve et d'AlUla) : l'étape de la veille
+    cs += [C("alg", "Volta ao Algarve em Bicicleta", False, (2, "2026-02-19", "Paul Seixas"), (3, "2026-02-20", "Filippo Ganna"), (4, "2026-02-21", "Paul Magnier")),
+           C("ula", "AlUla Tour", False, (1, "2026-01-27", "Jonathan Milan"), (2, "2026-01-28", "Jonathan Milan"), (3, "2026-01-29", "Yannis Voisard"))]
+    essai(EU, "TOUR DE L'ALGARVE - INCROYABLE ! PAUL SEIXAS signe sa PREMIÈRE victoire en dominant AYUSO et ALMEIDA", "2026-02-20", ("alg", "2"), 661, h=8)
+    essai(EU, "TOUR DE L'ALGARVE - Seixas IMPRESSIONNE ENCORE sur un chrono, Ganna intouchable", "2026-02-21", ("alg", "3"), 620, h=8)
+    essai(EU, "TOUR DE L'ALGARVE - Une étape folle", "2026-02-21", None, 620, h=8)
+    essai(EU, "ALULA TOUR 2026 - Jonathan Milan s'offre son premier bouquet de 2026 !", "2026-01-28", ("ula", "1"), 489, h=8)
+    essai(EU, "ALULA TOUR 2026 - Jonathan Milan reçu 2 sur 2 !", "2026-01-29", ("ula", "2"), 483, h=8)
+    essai(EU, "🚀🚴 Paul Magnier s'impose sur le Tour de l'Algarve ! #cycling", "2026-02-21", None, 165, h=17)
+    essai(TN, "Paul Seixas STUNS With Maiden Lombardia Win! 🔥| The Gruppetto", "2026-10-11", None, 1500)
     # deux étapes citées ; numéros
     essai(RT, "Tour de France 2026 : résumé, étape 9 et étape 10", "2026-07-14", None)
     assert [numero_etape(norm(x)) for x in ("la 1ère étape", "Étape 12 -", "Stage 7 |", "dernière étape", "avant-dernière étape", "FINAL! | Stage 2 |", "Prologue", "rien")] == [1, 12, 7, -1, None, 2, 0, None]
