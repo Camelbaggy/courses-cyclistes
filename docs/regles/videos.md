@@ -30,7 +30,7 @@ Eurosport France, France TV Sport, RTBF Sport, Tour de France (ASO) en français
 
 ## Clé, fichiers, passage
 - Secret facultatif `YOUTUBE_API_KEY` de CE dépôt (YouTube Data API v3 : `playlistItems` et `videos` = 1 unité, `search` jamais). Premier passage avec la clé : toute la saison est relue une fois
-  (`saison_lue` de `videos-etat.json`). Jamais dans un fichier, une adresse affichée ou un journal. Données YouTube relues avant 30 jours.
+  (`saison_lue` de `videos-etat.json`). Jamais dans un fichier, une adresse affichée ou un journal. Avec la clé, chaque vidéo retenue est revérifiée une fois par jour (supprimée ou bloquée en France = retirée ou remplacée ; 1 unité pour 50 vidéos) ; sans clé, avant 30 jours.
 - `update.yml`, étape « Résumés vidéo officiels » entre la collecte et la publication, jamais bloquante ; aucune requête s'il n'y a pas eu de course depuis 10 jours.
 - `data/videos-<saison>.json` (SPEC §4.11), lu par `chargerVideos` / `htmlVideo` d'`index.html` après l'affichage de la fiche. Lecteur `youtube-nocookie.com` chargé au toucher seulement ; retour après absence ignoré tant qu'il est ouvert.
 - Essais : `python videos_courses.py --test` (titres réels) et contrôles « vidéo » de `tools/apercu.py`.
