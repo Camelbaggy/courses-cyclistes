@@ -4,6 +4,10 @@ Dernière mise à jour : 26 décembre 2026 (`CLAUDE.md` découpé : détail dép
 À lire avec `CLAUDE.md` (essentiel et sommaire), `docs/regles/` (détail), `docs/PLAN_ENCYCLOPEDIE.md`
 (plan et étapes), `docs/PLAN_ARCHIVES.md`, `docs/SPEC.md` (schémas), `docs/recherche/` (sondes et décisions) et `AUDIT_ANTIGRAVITY.md`.
 
+## Résumés vidéo (30/12/2026)
+
+`videos_courses.py` + bloc vidéo des fiches de course et d'étape (`docs/regles/videos.md`). À faire : secret `YOUTUBE_API_KEY` dans ce dépôt (reprise de la saison 2026, pays bloqués) ; vérifier les premiers résumés au Tour Down Under (janvier 2027).
+
 ## POINT DE REPRISE DU 23/12/2026 : intégration du cyclisme dans l'application OmniScore (à lire en premier)
 
 **État**

@@ -757,6 +757,16 @@ details.mv-an .mv-body { padding: var(--sp3); }
 .stage-chip.fin { margin-left: auto; }
 /* en-tête d'étape */
 .stage-head.card { padding: var(--sp3) var(--sp4); }
+#video-slot:empty { display: none; }
+.vid-bloc.card { padding: 0; overflow: hidden; }
+.vid-ecran { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; padding: 0; border: 0; background: var(--bg); cursor: pointer; }
+.vid-ecran img, .vid-ecran iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.vid-jouer { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; background: var(--bg); opacity: .88; display: grid; place-items: center; }
+.vid-jouer svg { width: 26px; height: 26px; margin-left: 4px; fill: var(--blanc); }
+.vid-pied { display: flex; align-items: center; justify-content: space-between; gap: var(--sp3); padding: 2px var(--sp4); font-size: .82rem; color: var(--tx2); }
+.vid-pied b { color: var(--tx); }
+.vid-pied span { min-width: 0; overflow-wrap: anywhere; }
+.vid-pied a { flex: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--tx); }
 .stage-head .sc-win { display: flex; align-items: center; gap: var(--sp3); margin-top: var(--sp3); padding-top: var(--sp3); border-top: 1px dashed var(--line); }
 .sc-who { flex: 1; min-width: 0; }
 .sc-who small { display: block; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--tx3); }
@@ -1247,7 +1257,7 @@ function plink(id, texte, ctx) {
   return id ? `<a class="rlink" href="${esc(hrefCoureur(id, c))}" data-rider="${esc(id)}"${c ? ` data-rctx="${esc(c)}"` : ""}>${esc(nomAffiche(texte))}</a>` : esc(nomAffiche(texte));
 }
 
-const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, current: null,
+const state = { tout: {}, index: null, indexes: {}, riders: null, ridersFor: null, saisons: null, videos: {}, current: null,
   // page affichée : route, jeton (une page lente qui finit après une navigation ne dessine plus), saison de contexte des liens coureur
   route: null, routeTok: 0, pile: [], vue: null, fond: {}, kAct: null, hashAct: null, prof: 0, premiere: true, focusSr: false, ctxPage: null, restaurer: null, seq: 0,
   // fiche course
@@ -1914,6 +1924,7 @@ function renderFiche() {
     <div id="podium-slot">${htmlPodium(c)}</div>
     ${chips}
     ${entete}
+    <div id="video-slot">${htmlVideo(c, stage)}</div>
     ${c.race_type === "stage_race" ? renderMaillots(c, sel) : ""}
     ${renderResume(stage)}
     ${renderFrancaisEnVue(stage)}
@@ -1924,9 +1935,42 @@ function renderFiche() {
   body.innerHTML = htmlArticle({ cls: "art-ed", head, infobox, main, navbox: "" });
   document.title = `${nomC(c.name)}${an != null && !c.name.includes(String(an)) ? " " + an : ""} · Cyclisme`;
   majNavEdition(c);
+  chargerVideos(c);
   const ch = document.querySelector("#stage-chips .active");   // puce active visible : on ne fait défiler que le conteneur, jamais la page
   if (ch) { const box = document.getElementById("stage-chips"); box.scrollLeft = ch.offsetLeft - box.clientWidth / 2 + ch.clientWidth / 2; }
   majMaillotsAccueil();
+}
+/* ---- résumé vidéo officiel (videos_courses.py ; docs/regles/videos.md) ---- */
+/** data/videos-<saison>.json : { courses: { <race_id>: { "<étape>" | "F": [vidéo YouTube, chaîne, langue, lisible dans la page 1/0, derniers km 1/0] } } }. Course ou étape absente = rien d'affiché. */
+function htmlVideo(c, stage) {
+  const v = stage && (((state.videos || {})[saisonVideos(c)] || {})[c.id] || {})[refEtape(stage)];
+  if (!Array.isArray(v) || !/^[\w-]{11}$/.test(v[0])) return "";
+  const url = `https://www.youtube.com/watch?v=${v[0]}`, genre = v[4] ? "Derniers kilomètres" : "Résumé vidéo";
+  const lib = `${genre} : ${nomC(c.name)}${stage.number == null ? "" : ", " + (stage.name || "")}`;
+  const image = `<img src="https://i.ytimg.com/vi/${v[0]}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()"><span class="vid-jouer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg></span>`;
+  return `<div class="card vid-bloc">${v[3] ? `<button type="button" class="vid-ecran" data-action="video" data-v="${v[0]}" data-t="${esc(lib)}" aria-label="Lire : ${esc(lib)}">${image}</button>`
+    : `<a class="vid-ecran" href="${url}" target="_blank" rel="noopener" aria-label="${esc(lib)}, sur YouTube">${image}</a>`}
+    <div class="vid-pied"><span><b>${genre}</b> · ${esc(v[1])}${v[2] === "en" ? " · en anglais" : ""}</span><a href="${url}" target="_blank" rel="noopener">Ouvrir dans YouTube</a></div></div>`;
+}
+/** Lu après l'affichage de la fiche, jamais bloquant ; aucune vidéo n'est collectée avant 2026. */
+const saisonVideos = (c) => c.season != null ? c.season : saisonCourse(c);
+function chargerVideos(c) {
+  const an = saisonVideos(c);
+  if (!(an >= 2026) || state.videos[an] !== undefined) return;
+  charger(`videos-${an}.json`).then(d => (d && d.courses) || {}, e => (e.status === 404 ? {} : null)).then(d => {
+    if (!d) return;                                     // panne : redemandé à la prochaine ouverture
+    state.videos[an] = d;
+    const x = state.course, slot = x && saisonVideos(x) === an && state.route && state.route.nom === "course" && cible().querySelector("#video-slot");
+    if (slot && !slot.firstChild) slot.innerHTML = htmlVideo(x, etapeCourante(x, state.sel));
+  });
+}
+/** Le lecteur n'est chargé qu'au toucher. */
+function lireVideo(b) {
+  const d = document.createElement("div"), f = document.createElement("iframe");
+  d.className = "vid-ecran"; f.title = b.dataset.t; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  f.referrerPolicy = "strict-origin-when-cross-origin";     // exigé par le lecteur (erreur 153 sinon)
+  f.src = `https://www.youtube-nocookie.com/embed/${b.dataset.v}?autoplay=1&playsinline=1&rel=0&hl=fr`;
+  d.appendChild(f); b.replaceWith(d); f.focus();
 }
 /** En-tête d'une étape (course par étapes) : carte « Étape N · départ → arrivée », date, type, distance ; vainqueur de l'étape seulement s'il figure dans les données. */
 function htmlEnteteEtape(c, stage, sel) {
@@ -4631,6 +4675,7 @@ function htmlSources() {
     <p><b>Parcours, bonifications et récits des courses</b> : ASO, DirectVélo, Cyclingnews.</p>
     <p><b>Calendrier à venir</b> : LNC et <a href="https://fr.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipédia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>). <b>Palmarès historiques, équipes et fiches</b> : <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0).</p>
     <p><b>Transferts et niveau des équipes</b> : CQ Ranking.</p>
+    <p><b>Résumés vidéo</b> : chaînes YouTube officielles (Eurosport, France TV Sport, RTBF Sport, Tour de France, TNT Sports, Giro d'Italia, FloBikes), lues par le lecteur YouTube.</p>
     <p><b>Courses avant 2009</b> : ${esc(vieux.join(", "))}.</p>
     <p><b>Images</b> : maillots PCM Mod et WorldDB ; photos et logos Wikimedia Commons (auteur et licence sous l'image) ; drapeaux flagcdn.com et Wikimedia Commons.</p>
     <p><b>Méthode</b> : résumés rédigés et vérifiés par une IA (Gemini) ou, à défaut, générés à partir des données ; meilleur Français, écarts, statistiques et mouvements sont calculés d'après les résultats des courses suivies par ce site. Une donnée absente à la source n'est pas inventée.</p></details>`;
@@ -5103,6 +5148,7 @@ document.addEventListener("click", e => {
   if (t.dataset.cgo) { remplacer(t.dataset.cgo); return; }
   if (t.dataset.action === "actualiser") { actualiser(); return; }
   if (t.dataset.action === "jour") { allerJour(ajouterJours(jourAffiche(), +t.dataset.d), +t.dataset.d); return; }
+  if (t.dataset.action === "video") { lireVideo(t); return; }
   if (t.dataset.action === "jour-choix") {
     const i = document.getElementById("jb-input");
     try { i.showPicker(); } catch (err) { i.focus(); i.click(); }
@@ -5307,7 +5353,7 @@ function majBadge(ix) {
 /** LE seul tableau des données gardées en mémoire (dérivées des fichiers lus) : tout nouveau champ de cache doit y figurer. */
 const ACTU_CACHES = () => ({ indexes: {}, riders: null, ridersFor: null, ridersCl: undefined, ranking: undefined, clData: {}, archIdx: undefined, archErr: null, archIndexes: {},
   pays: undefined, coursesEnt: {}, cIdx: undefined, cOrd: undefined, cNats: null, eIdx: undefined, eqIdx: undefined, entIdx: undefined, lgIdx: undefined, lgDem: false,
-  nav: null, navLoading: null, partMemo: null, eqSaison: {}, eqDem: {} });
+  nav: null, navLoading: null, partMemo: null, eqSaison: {}, eqDem: {}, videos: {} });
 let actuEnCours = null;
 /** Relit les fichiers déjà lus, puis redessine. Tout est relu AVANT d'être remplacé : en panne, rien ne change à l'écran. */
 function actualiser(opts) {
@@ -5330,6 +5376,7 @@ async function faireActualisation({ silencieux }) {
     }
     neufs.forEach(([k, v]) => { if (v === undefined) _cacheMap.delete(k); else _cacheMap.set(k, Promise.resolve(v)); });
     Object.assign(state, ACTU_CACHES()); mapCoureurs = null;
+    neufs.forEach(([k, v]) => { const m = /^videos-(\d{4})\.json$/.exec(k); if (m) state.videos[m[1]] = (v && v.courses) || {}; });   // déjà relues : la fiche se redessine à la même hauteur
     try {
       const S = await charger("seasons.json");
       if (S && Array.isArray(S.available) && S.available.length) { state.saisons = S; state.current = S.available.includes(S.current) ? S.current : S.available[0]; }
@@ -5364,6 +5411,7 @@ async function nouvellePage() {
   location.reload();
 }
 function retourApresAbsence() {
+  if (document.querySelector(".vid-ecran iframe")) return;   // vidéo ouverte : redessiner la couperait
   if (enSaisie()) { saisieEnAttente = true; return; }   // pas sous les doigts : à la fin de la saisie
   saisieEnAttente = false;
   actualiser({ silencieux: true }).then(ok => { if (ok) nouvellePage(); });
